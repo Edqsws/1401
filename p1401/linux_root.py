@@ -222,13 +222,79 @@ def _unmount(args):
     return {"ok": True, "mountpoint": mountpoint}
 
 
-COMMANDS = {"scan": _scan, "format-mount": _format_mount, "unmount": _unmount}
+def _install_esp(args):
+    part_dev, efi_src, backup_root, uid, gid = (
+        args[0], os.path.abspath(args[1]), os.path.abspath(args[2]), int(args[3]), int(args[4]))
+    replace_boot = len(args) > 5 and str(args[5]).strip().lower() in ("1", "true", "yes")
+    if os.geteuid() != 0:
+        raise HelperError("updating an EFI System Partition needs root")
+    if not isinstance(part_dev, str) or not re.fullmatch(r"/dev/[A-Za-z0-9._-]+", part_dev) or not os.path.exists(part_dev):
+        raise HelperError(f"invalid ESP partition: {part_dev!r}")
+    p = _run(["lsblk", "-dno", "TYPE,FSTYPE", part_dev], timeout=20)
+    bits = (p.stdout or "").split()
+    if len(bits) < 2 or bits[0] != "part" or bits[1].lower() != "vfat":
+        raise HelperError(f"refusing {part_dev}: expected a FAT32 partition (got {p.stdout.strip()!r})")
+    if not os.path.isfile(os.path.join(efi_src, "OC", "config.plist")):
+        raise HelperError(f"source EFI/OC/config.plist missing under {efi_src}")
+
+    # Reuse existing mount point when already mounted; otherwise mount temporarily.
+    existing_mp = ""
+    for src, mp, _fs in linux_usb._mounts():
+        if os.path.realpath(src) == os.path.realpath(part_dev):
+            existing_mp = mp
+            break
+    temp_mp = ""
+    mp = existing_mp
+    try:
+        if not mp:
+            temp_mp = f"/tmp/1401-esp-{os.getpid()}-{int(time.time())}"
+            os.makedirs(temp_mp, mode=0o755, exist_ok=True)
+            _run(["mount", "-t", "vfat", part_dev, temp_mp], timeout=60)
+            mp = temp_mp
+        esp_efi = os.path.join(mp, "EFI")
+        os.makedirs(esp_efi, exist_ok=True)
+        backup_path = ""
+        if os.path.isdir(esp_efi) and os.listdir(esp_efi):
+            os.makedirs(backup_root, exist_ok=True)
+            stamp = time.strftime("%Y%m%d-%H%M%S")
+            backup_path = os.path.join(backup_root, f"EFI-backup-{os.path.basename(part_dev)}-{stamp}")
+            shutil.copytree(esp_efi, backup_path, dirs_exist_ok=True)
+            _chown_tree(backup_path, uid, gid)
+
+        dst_oc = os.path.join(esp_efi, "OC")
+        stage_oc = os.path.join(esp_efi, "OC.1401-new")
+        if os.path.exists(stage_oc):
+            shutil.rmtree(stage_oc)
+        shutil.copytree(os.path.join(efi_src, "OC"), stage_oc)
+        if os.path.exists(dst_oc):
+            shutil.rmtree(dst_oc)
+        os.replace(stage_oc, dst_oc)
+
+        boot_src = os.path.join(efi_src, "BOOT", "BOOTx64.efi")
+        copied_boot = False
+        if replace_boot and os.path.isfile(boot_src):
+            boot_dir = os.path.join(esp_efi, "BOOT")
+            os.makedirs(boot_dir, exist_ok=True)
+            shutil.copy2(boot_src, os.path.join(boot_dir, "BOOTx64.efi"))
+            copied_boot = True
+        subprocess.run(["sync"], timeout=120)
+        return {"ok": True, "partition": part_dev, "mountpoint": mp, "backup": backup_path, "copied_boot": copied_boot}
+    finally:
+        if temp_mp:
+            subprocess.run(["umount", temp_mp], capture_output=True, timeout=60)
+            try:
+                os.rmdir(temp_mp)
+            except OSError:
+                pass
+
+
+COMMANDS = {"scan": _scan, "format-mount": _format_mount, "unmount": _unmount, "install-esp": _install_esp}
 
 
 def main(argv):
     try:
         if not argv or argv[0] not in COMMANDS:
-            raise HelperError("usage: linux_root_helper.py scan|format-mount|unmount ...")
+            raise HelperError("usage: linux_root_helper.py scan|format-mount|unmount|install-esp ...")
         cmd = COMMANDS[argv[0]]
         data = cmd(argv[1:])
     except Exception as e:  # noqa: BLE001 - the GUI shows the exact reason in a JSON line

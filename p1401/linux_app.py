@@ -1132,6 +1132,7 @@ class Linux1401App(tk.Tk):
         ttk.Button(row, text=tr("Read stick logs"), command=self._read_stick_logs).pack(side="left", padx=(8, 0))
         ttk.Button(row, text=tr("Fix from stick logs"), command=self._rebuild_from_stick_logs).pack(side="left", padx=(8, 0))
         ttk.Button(row, text=tr("Apply theme to stick"), command=self._apply_theme_to_stick).pack(side="left", padx=(8, 0))
+        ttk.Button(row, text=tr("Copy EFI to ESP…"), command=self._copy_efi_to_esp).pack(side="left", padx=(8, 0))
         self.erase_button = ttk.Button(row, text=tr("Erase and create"), style="Danger.TButton",
                                        state="disabled", command=self._do_write)
         self.erase_button.pack(side="right")
@@ -1497,6 +1498,65 @@ class Linux1401App(tk.Tk):
                                  res.get("validation") or ""))
             messagebox.showerror("1401", tr("ocvalidate failed; original config.plist was restored."), parent=self)
 
+    def _copy_efi_to_esp(self):
+        efi_src = os.path.join(self.build_dir, "EFI") if self.build_dir else ""
+        if not efi_src or not os.path.isfile(os.path.join(efi_src, "OC", "config.plist")):
+            mp = self._find_mounted_1401()
+            if not mp:
+                return
+            efi_src = os.path.join(mp, "EFI")
+        if not os.path.isfile(os.path.join(efi_src, "OC", "config.plist")):
+            messagebox.showwarning("1401", tr("Build the Mac setup first."), parent=self)
+            return
+        esps = linux_usb.list_esp_partitions()
+        if not esps:
+            messagebox.showinfo("1401", tr("No FAT32 EFI System Partition found."), parent=self)
+            return
+        win = tk.Toplevel(self)
+        win.title(tr("Copy EFI to internal ESP"))
+        win.configure(background=self._colors["bg"])
+        win.transient(self)
+        win.grab_set()
+        card = self._card(win, padding=(16, 14), pady=12)
+        ttk.Label(card, text=tr("Pick the target EFI System Partition. Existing EFI/ will be backed up first; "
+                                "Windows/Linux bootloaders are kept untouched."),
+                  style="Card.TLabel", wraplength=520, justify="left").pack(anchor="w", pady=(0, 8))
+        labels = [f"{e['Device']} ({e['Size'] / (1 << 20):.0f} MiB)" +
+                  (f" · {', '.join(e['Mountpoints'])}" if e["Mountpoints"] else "") for e in esps]
+        choice_var = tk.StringVar(value=labels[0])
+        ttk.Combobox(card, textvariable=choice_var, state="readonly", width=52, values=labels).pack(anchor="w", pady=(0, 8))
+        replace_boot_var = tk.BooleanVar(value=False)
+        ttk.Checkbutton(card, text=tr("Also copy EFI/BOOT/BOOTx64.efi (only if you want OpenCore as fallback)"),
+                        variable=replace_boot_var, style="Card.TCheckbutton").pack(anchor="w", pady=(0, 10))
+
+        def do_copy():
+            idx = labels.index(choice_var.get()) if choice_var.get() in labels else 0
+            target = esps[idx]["Device"]
+            if not messagebox.askyesno(
+                    tr("Copy EFI to ESP…"),
+                    trf("Copy EFI/OC to {}?\n\nA full backup of the existing EFI/ folder will be saved in "
+                        "~/.local/share/1401/esp-backups/.", target),
+                    parent=win, icon="warning"):
+                return
+            win.destroy()
+            backup_dir = os.path.join(self.data, "esp-backups")
+            replace_boot = replace_boot_var.get()
+            self._active_log = self.stick_log
+            self._start_task(
+                tr("Copying EFI to internal ESP…"),
+                lambda: linux_usb.install_esp(target, efi_src, backup_dir, replace_boot=replace_boot),
+                on_done=lambda res: (
+                    self._append_log(trf("OK copied EFI/OC to {} (backup: {})\n",
+                                         res.get("partition"), res.get("backup") or "none")),
+                    self.status_var.set(trf("Copied EFI/OC to {}.", res.get("partition"))),
+                ),
+                log=self.stick_log)
+
+        btns = ttk.Frame(card, style="Card.TFrame")
+        btns.pack(fill="x")
+        ttk.Button(btns, text=tr("Close"), command=win.destroy).pack(side="left")
+        ttk.Button(btns, text=tr("Copy EFI to ESP…"), style="Accent.TButton", command=do_copy).pack(side="right")
+
     def _write_done(self, res):
         self.write_result = res
         self.status_var.set(tr("The macOS stick is ready."))
@@ -1526,6 +1586,7 @@ class Linux1401App(tk.Tk):
         row = ttk.Frame(parent)
         row.pack(fill="x", pady=(18, 0), side="bottom")
         ttk.Button(row, text=tr("Write another stick"), command=lambda: self._go_stick()).pack(side="left")
+        ttk.Button(row, text=tr("Copy EFI to ESP…"), command=self._copy_efi_to_esp).pack(side="left", padx=(8, 0))
         ttk.Button(row, text=tr("Close"), style="Accent.TButton", command=self._on_close).pack(side="right")
 
     def _fill_done(self):

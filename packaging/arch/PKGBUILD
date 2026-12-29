@@ -1,0 +1,43 @@
+# Maintainer: Edqsws
+pkgname=1401-linux
+pkgver=3.4.2.6
+pkgrel=1
+pkgdesc="Install macOS on your PC from Linux (native Tkinter port of 1401 with EN/RU UI and NullMothDark theme)"
+arch=('any')
+url="https://github.com/Edqsws/1401"
+license=('custom:PolyForm-Noncommercial-1.0.0')
+depends=('python' 'tk' 'python-pillow' 'parted' 'dosfstools' 'util-linux' 'polkit')
+source=("${pkgname}-${pkgver}.tar.gz::https://github.com/Edqsws/1401/archive/refs/tags/v3.4.2-linux.6.tar.gz")
+sha256sums=('SKIP')
+
+package() {
+  cd "$srcdir/1401-3.4.2-linux.6"
+  install -d "$pkgdir/usr/share/1401" "$pkgdir/usr/bin" \
+             "$pkgdir/usr/share/applications" "$pkgdir/usr/share/licenses/$pkgname"
+
+  cp -a p1401 linux_root_helper.py 1401-linux README-LINUX.md README.ru.md "$pkgdir/usr/share/1401/"
+  if [ -d upstream ]; then
+    cp -a upstream "$pkgdir/usr/share/1401/"
+  fi
+  chmod 755 "$pkgdir/usr/share/1401/1401-linux" "$pkgdir/usr/share/1401/linux_root_helper.py"
+
+  ln -s /usr/share/1401/1401-linux "$pkgdir/usr/bin/1401-linux"
+
+  cat > "$pkgdir/usr/share/applications/1401-linux.desktop" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=1401 Assistant
+Name[ru]=Помощник 1401
+Comment=Install macOS on your PC from Linux
+Comment[ru]=Установка macOS на ваш ПК из Linux
+Exec=/usr/bin/1401-linux
+Icon=/usr/share/1401/p1401/moth-mark.jpg
+Terminal=false
+Categories=System;Utility;
+StartupNotify=true
+EOF
+
+  for f in LICENSE LICENSE.txt NOTICE.md; do
+    [ -f "$f" ] && install -m 644 "$f" "$pkgdir/usr/share/licenses/$pkgname/$f"
+  done
+}

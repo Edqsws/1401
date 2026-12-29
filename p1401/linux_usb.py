@@ -314,6 +314,44 @@ def unmount(mountpoint):
     return res
 
 
+ESP_PARTTYPE = "c12a7328-f81f-11d2-ba4b-00a0c93ec93b"
+
+
+def list_esp_partitions():
+    """List FAT32 EFI System Partitions on attached disks."""
+    out = subprocess.run(["lsblk", "-J", "-b", "-o", "NAME,PATH,TYPE,SIZE,FSTYPE,PARTTYPE,LABEL,MOUNTPOINTS"],
+                         capture_output=True, text=True, timeout=20)
+    if out.returncode != 0:
+        return []
+    try:
+        devices = json.loads(out.stdout or "{}").get("blockdevices", [])
+    except ValueError:
+        return []
+    esps = []
+    for node in _flatten(devices):
+        if node.get("type") != "part":
+            continue
+        fstype = str(node.get("fstype") or "").lower()
+        ptype = str(node.get("parttype") or "").lower()
+        mps = _mountpoints(node)
+        if fstype == "vfat" and (ptype == ESP_PARTTYPE or any(m in ("/boot/efi", "/efi") for m in mps)):
+            esps.append({
+                "Device": node.get("path") or f"/dev/{node.get('name')}",
+                "Size": int(node.get("size") or 0),
+                "Label": (node.get("label") or "").strip(),
+                "Mountpoints": mps,
+            })
+    return esps
+
+
+def install_esp(part_dev, efi_src_dir, backup_dir, replace_boot=False):
+    """Copy EFI/OC (and optionally BOOTx64.efi) to an internal FAT32 ESP with a full backup of existing EFI/."""
+    return run_helper([
+        "install-esp", part_dev, os.path.abspath(efi_src_dir), os.path.abspath(backup_dir),
+        str(os.getuid()), str(os.getgid()), "1" if replace_boot else "0",
+    ], timeout=180)
+
+
 def same_stick(disk, ident):
     """True when the freshly listed disk still matches the picked one (device, serial/size/model)."""
     if not disk or not ident:

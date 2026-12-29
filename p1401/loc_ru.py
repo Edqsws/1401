@@ -569,4 +569,16 @@ RU = {
     "Fix from stick logs": "Автофикс по логам",
     "Could not copy boot logs from the stick.": "Не удалось скопировать логи загрузки с флешки.",
     "Rebuilding EFI with {} boot log(s)…": "Пересборка EFI с учётом логов ({})…",
+    "Copy EFI to ESP…": "Скопировать EFI на ESP…",
+    "Copy EFI to internal ESP": "Копирование EFI на внутренний ESP",
+    "No FAT32 EFI System Partition found.": "Раздел EFI System Partition (FAT32) не найден.",
+    "Pick the target EFI System Partition. Existing EFI/ will be backed up first; Windows/Linux bootloaders are kept untouched.":
+        "Выберите целевой раздел EFI System Partition. Существующая папка EFI/ будет сначала сохранена в резервную копию; загрузчики Windows/Linux не затрагиваются.",
+    "Also copy EFI/BOOT/BOOTx64.efi (only if you want OpenCore as fallback)":
+        "Также скопировать EFI/BOOT/BOOTx64.efi (только если нужен OpenCore как резервный загрузчик)",
+    "Copy EFI/OC to {}?\n\nA full backup of the existing EFI/ folder will be saved in ~/.local/share/1401/esp-backups/.":
+        "Скопировать EFI/OC на {}?\n\nПолная резервная копия текущей папки EFI/ сохранится в ~/.local/share/1401/esp-backups/.",
+    "Copying EFI to internal ESP…": "Копирование EFI на внутренний ESP…",
+    "OK copied EFI/OC to {} (backup: {})\n": "OK скопирован EFI/OC на {} (бэкап: {})\n",
+    "Copied EFI/OC to {}.": "EFI/OC скопирован на {}.",
 }

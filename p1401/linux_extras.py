@@ -10,7 +10,7 @@ import types
 import urllib.request
 
 RELEASES_API = "https://api.github.com/repos/Edqsws/1401/releases/latest"
-LOCAL_RELEASE_BUILD = 5  # v3.4.2-linux.5
+LOCAL_RELEASE_BUILD = 6  # v3.4.2-linux.6
 
 
 def list_scans(scans_dir):
