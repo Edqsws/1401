@@ -1,9 +1,12 @@
 # 1401
 
-Install macOS on the PC you already own: the reverse of Boot Camp. 1401 runs on Windows, checks your hardware, builds
+**English** | [Русский](README.ru.md) | [Linux edition](README-LINUX.md)
+
+Install macOS on the PC you already own: the reverse of Boot Camp. 1401 runs on Windows (and natively on Linux in this fork), checks your hardware, builds
 an OpenCore setup for it and writes a macOS install stick. It is free and open source.
 
-- Download: [releases page](https://github.com/nullmoth/1401/releases) (`1401-Windows-<version>.zip`)
+- Download (Linux fork): [Edqsws/1401 releases](https://github.com/Edqsws/1401/releases)
+- Download (upstream Windows): [releases page](https://github.com/nullmoth/1401/releases) (`1401-Windows-<version>.zip`)
 - 1401 for Mac, the app that installs and updates the NVIDIA driver on a Mac or a PC already running macOS, is on the
   [driver's releases page](https://github.com/nullmoth/nvidia-macos-driver/releases) (`1401-Mac-<version>.dmg`)
 - Changes: [CHANGELOG.md](CHANGELOG.md)

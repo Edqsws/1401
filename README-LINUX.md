@@ -70,7 +70,8 @@ Builds, scans and downloaded files live under `~/.local/share/1401/` and `~/.cac
    before formatting and refuses system disks.
 5. **Done** — next boot steps.
 
-If `osrecovery.apple.com` answers `403` on your network, tick
+If `osrecovery.apple.com` still answers `403` on your network (the keep-alive session-pinning fix resolves the
+intermittent Apple 403 error on most networks), tick
 `Use a macOS recovery image I downloaded (BaseSystem.dmg + .chunklist)`, point it at a folder containing both files
 (e.g. obtained on another network with a recovery-image tool) and write the stick offline.
 
@@ -171,7 +172,8 @@ sudo pacman -S tk python-pillow polkit parted dosfstools util-linux
    диски; root-помощник повторно проверяет целевой диск перед форматированием и отклоняет системные диски.
 5. **Готово** — что делать при следующей загрузке.
 
-Если `osrecovery.apple.com` отвечает `403` в вашей сети, включите
+Если `osrecovery.apple.com` всё же отвечает `403` в вашей сети (фикс keep-alive устраняет случайную ошибку 403
+на стороне Apple на большинстве сетей), включите
 «Использовать скачанный мной recovery-образ macOS (BaseSystem.dmg + .chunklist)», укажите папку с обоими файлами
 (например, полученными в другой сети через утилиту загрузки recovery-образа) и запишите флешку локально.
 

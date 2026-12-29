@@ -276,9 +276,16 @@ def write_stick(disk, build_dir, report_path, recovery_info, cache_dir, *, progr
         mounted = True
         log(f"OK formatted and mounted the stick at {mountpoint}")
         opt_in = machine_handoff.opt_in(arm_apps=arm_apps)
+        log("STEP copying EFI, recovery image and drivers to the stick")
         res = usbwriter._write_payload(mountpoint, build_dir, recovery_info, progress, profile,
                                        stick=stick_name, opt_in=opt_in)
+        if progress:
+            progress(0, 0, "copying 1401 Mac companion app to the stick")
+        log("STEP copying 1401 Mac companion app to the stick")
         _copy_mac_app(mountpoint, log=log)
+        if progress:
+            progress(0, 0, "flushing writes to the stick (this can take a minute)")
+        log("STEP flushing writes to the stick (this can take a minute)")
         try:
             os.sync()
         except AttributeError:
@@ -287,6 +294,9 @@ def write_stick(disk, build_dir, report_path, recovery_info, cache_dir, *, progr
     finally:
         if mounted:
             try:
+                if progress:
+                    progress(0, 0, "unmounting the stick")
+                log("STEP unmounting the stick")
                 linux_usb.unmount(mountpoint)
                 log("OK the stick is unmounted and safe to remove")
             except Exception as e:  # noqa: BLE001 - keep the original write error if there was one

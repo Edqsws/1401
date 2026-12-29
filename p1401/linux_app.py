@@ -110,8 +110,8 @@ class Linux1401App(tk.Tk):
         loc.set_language(self.language)
         os.environ["A1401_LANG"] = self.language
         self.title(trf("1401 {} — macOS on the PC you already own", VERSION))
-        self.geometry("940x720")
-        self.minsize(780, 600)
+        self.geometry("1000x760")
+        self.minsize(840, 640)
         self.data = data_home()
         self.scans_dir = os.path.join(self.data, "scans")
         self.builds_dir = os.path.join(self.data, "builds")
@@ -159,39 +159,165 @@ class Linux1401App(tk.Tk):
             if theme in style.theme_names():
                 style.theme_use(theme)
                 break
-        bg = "#f4f6f8"
+        bg = "#0f1419"
+        surface = "#161d24"
+        surface_alt = "#1d2630"
+        border = "#283440"
+        text = "#e6edf3"
+        muted = "#8b98a5"
+        accent = "#14b8a6"
+        accent_dark = "#0d9488"
+        accent_hover = "#2dd4bf"
+        accent_press = "#0f766e"
+        danger = "#dc2626"
+        danger_hover = "#ef4444"
+        danger_press = "#b91c1c"
+        self._colors = dict(bg=bg, surface=surface, surface_alt=surface_alt, border=border,
+                            text=text, muted=muted, accent=accent, log_bg="#0b1015")
+
         self.configure(background=bg)
-        style.configure(".", background=bg, foreground="#172026", font=("DejaVu Sans", 10))
+        self.option_add("*TCombobox*Listbox.background", surface)
+        self.option_add("*TCombobox*Listbox.foreground", text)
+        self.option_add("*TCombobox*Listbox.selectBackground", accent_dark)
+        self.option_add("*TCombobox*Listbox.selectForeground", "#ffffff")
+        self.option_add("*TCombobox*Listbox.borderWidth", 0)
+
+        style.configure(".", background=bg, foreground=text, font=("DejaVu Sans", 10))
         style.configure("TFrame", background=bg)
-        style.configure("Card.TFrame", background="#ffffff", relief="flat")
-        style.configure("TLabel", background=bg, foreground="#172026")
-        style.configure("Title.TLabel", font=("DejaVu Sans", 19, "bold"), background=bg, foreground="#10232d")
-        style.configure("Sub.TLabel", font=("DejaVu Sans", 10), background=bg, foreground="#42535e")
-        style.configure("Step.TLabel", font=("DejaVu Sans", 9, "bold"), background=bg, foreground="#0c7a72")
-        style.configure("Status.TLabel", background=bg, foreground="#2a3a43")
-        style.configure("Accent.TButton", font=("DejaVu Sans", 10, "bold"))
-        style.configure("TCheckbutton", background=bg)
-        style.configure("TRadiobutton", background=bg)
-        style.configure("Treeview", rowheight=26)
-        style.configure("Treeview.Heading", font=("DejaVu Sans", 9, "bold"))
+        style.configure("Card.TFrame", background=surface, relief="flat")
+        style.configure("CardBorder.TFrame", background=border, relief="flat")
+        style.configure("Stepper.TFrame", background=surface, relief="flat")
+        style.configure("Footer.TFrame", background=surface, relief="flat")
+        style.configure("Header.TFrame", background=bg)
+
+        style.configure("TLabel", background=bg, foreground=text)
+        style.configure("Card.TLabel", background=surface, foreground=text)
+        style.configure("CardBold.TLabel", background=surface, foreground=text, font=("DejaVu Sans", 10, "bold"))
+        style.configure("CardSub.TLabel", background=surface, foreground=muted, font=("DejaVu Sans", 10))
+        style.configure("Title.TLabel", font=("DejaVu Sans", 20, "bold"), background=bg, foreground="#f8fafc")
+        style.configure("HeroTitle.TLabel", font=("DejaVu Sans", 22, "bold"), background=surface, foreground="#f8fafc")
+        style.configure("Sub.TLabel", font=("DejaVu Sans", 10), background=bg, foreground=muted)
+        style.configure("Step.TLabel", font=("DejaVu Sans", 9, "bold"), background=bg, foreground=accent)
+        style.configure("Status.TLabel", background=surface, foreground="#cbd5e1", font=("DejaVu Sans", 9))
+        style.configure("Summary.TLabel", background=surface, foreground=accent, font=("DejaVu Sans", 10, "bold"))
+
+        style.configure("StepActive.TLabel", background=surface, foreground=accent, font=("DejaVu Sans", 9, "bold"))
+        style.configure("StepDone.TLabel", background=surface, foreground="#5eead4", font=("DejaVu Sans", 9))
+        style.configure("StepTodo.TLabel", background=surface, foreground="#64748b", font=("DejaVu Sans", 9))
+        style.configure("StepSep.TLabel", background=surface, foreground="#334155", font=("DejaVu Sans", 9))
+
+        style.configure("TSeparator", background=border)
+
+        style.configure("TButton", background=surface_alt, foreground=text, bordercolor=border,
+                        lightcolor=surface_alt, darkcolor=surface_alt, relief="flat",
+                        padding=(14, 7), font=("DejaVu Sans", 10))
+        style.map("TButton",
+                  background=[("disabled", "#171f26"), ("pressed", "#27333f"), ("active", "#26323e")],
+                  foreground=[("disabled", "#4b5966"), ("active", "#f8fafc")],
+                  bordercolor=[("active", "#3b4c5e"), ("disabled", "#1f2933")])
+
+        style.configure("Accent.TButton", background=accent_dark, foreground="#ffffff", bordercolor=accent_dark,
+                        lightcolor=accent_dark, darkcolor=accent_dark, relief="flat",
+                        padding=(16, 8), font=("DejaVu Sans", 10, "bold"))
+        style.map("Accent.TButton",
+                  background=[("disabled", "#1c2b2c"), ("pressed", accent_press), ("active", accent_hover)],
+                  foreground=[("disabled", "#4f6f6e"), ("active", "#0b1414")],
+                  bordercolor=[("disabled", "#1c2b2c"), ("active", accent_hover)])
+
+        style.configure("Danger.TButton", background=danger, foreground="#ffffff", bordercolor=danger,
+                        lightcolor=danger, darkcolor=danger, relief="flat",
+                        padding=(16, 8), font=("DejaVu Sans", 10, "bold"))
+        style.map("Danger.TButton",
+                  background=[("disabled", "#2b1c1c"), ("pressed", danger_press), ("active", danger_hover)],
+                  foreground=[("disabled", "#6e4f4f"), ("active", "#ffffff")],
+                  bordercolor=[("disabled", "#2b1c1c"), ("active", danger_hover)])
+
+        style.configure("TCheckbutton", background=bg, foreground=text,
+                        indicatorbackground=surface, indicatorcolor=accent, focuscolor=bg)
+        style.map("TCheckbutton",
+                  background=[("active", bg)],
+                  foreground=[("disabled", muted)],
+                  indicatorbackground=[("selected", accent_dark), ("active", surface_alt)],
+                  indicatorcolor=[("selected", accent), ("active", surface_alt)])
+
+        style.configure("Card.TCheckbutton", background=surface, foreground=text,
+                        indicatorbackground=bg, indicatorcolor=accent, focuscolor=surface)
+        style.map("Card.TCheckbutton",
+                  background=[("active", surface)],
+                  foreground=[("disabled", muted)],
+                  indicatorbackground=[("selected", accent_dark), ("active", surface_alt)],
+                  indicatorcolor=[("selected", accent), ("active", surface_alt)])
+
+        style.configure("TCombobox", fieldbackground=bg, background=surface_alt, foreground=text,
+                        bordercolor=border, arrowcolor=accent, lightcolor=surface_alt, darkcolor=surface_alt,
+                        padding=(8, 5))
+        style.map("TCombobox",
+                  fieldbackground=[("readonly", bg), ("disabled", "#12181f")],
+                  foreground=[("readonly", text), ("disabled", "#556370")],
+                  background=[("active", surface_alt), ("readonly", surface_alt)],
+                  bordercolor=[("focus", accent), ("active", "#3b4c5e")])
+
+        style.configure("Treeview", background=surface, fieldbackground=surface, foreground=text,
+                        borderwidth=0, relief="flat", rowheight=32, font=("DejaVu Sans", 10))
+        style.map("Treeview",
+                  background=[("selected", accent_dark)],
+                  foreground=[("selected", "#ffffff")])
+        style.configure("Treeview.Heading", background=surface_alt, foreground="#cbd5e1",
+                        relief="flat", borderwidth=0, padding=(8, 7), font=("DejaVu Sans", 9, "bold"))
+        style.map("Treeview.Heading", background=[("active", "#26323e")])
+
+        style.configure("Vertical.TScrollbar", background=surface_alt, troughcolor="#0b1015",
+                        bordercolor="#0b1015", arrowcolor=muted, relief="flat", width=11)
+        style.map("Vertical.TScrollbar", background=[("active", "#3b4c5e")])
+
+        style.configure("Horizontal.TProgressbar", background=accent, troughcolor="#1f2933",
+                        bordercolor="#1f2933", lightcolor=accent, darkcolor=accent, thickness=8)
+
         self._icon_image = None
         try:
             from PIL import Image, ImageTk  # noqa: PLC0415
-            self._icon_image = ImageTk.PhotoImage(Image.open(ICON_JPG).resize((84, 84)))
+            self._icon_image = ImageTk.PhotoImage(Image.open(ICON_JPG).resize((76, 76)))
             self.iconphoto(True, self._icon_image)
         except Exception:
             self._icon_image = None
 
+    def _card(self, parent, padding=(16, 12), pady=(0, 10), fill="x", expand=False):
+        outer = ttk.Frame(parent, style="CardBorder.TFrame", padding=1)
+        outer.pack(fill=fill, expand=expand, pady=pady)
+        inner = ttk.Frame(outer, style="Card.TFrame", padding=padding)
+        inner.pack(fill="both", expand=True)
+        return inner
+
     def _build_ui(self):
-        self.container = ttk.Frame(self, padding=(20, 14, 20, 8))
+        self.stepper_outer = ttk.Frame(self, style="CardBorder.TFrame", padding=(0, 0, 0, 1))
+        self.stepper_outer.pack(fill="x")
+        stepper = ttk.Frame(self.stepper_outer, style="Stepper.TFrame", padding=(24, 10))
+        stepper.pack(fill="x")
+        self._step_labels = {}
+        steps = (("check", tr("1. Check")), ("build", tr("2. Build")), ("guide", tr("3. BIOS")),
+                 ("stick", tr("4. USB stick")), ("done", tr("5. Done")))
+        for idx, (key, label) in enumerate(steps):
+            if idx > 0:
+                ttk.Label(stepper, text="›", style="StepSep.TLabel").pack(side="left", padx=10)
+            lbl = ttk.Label(stepper, text=label, style="StepTodo.TLabel")
+            lbl.pack(side="left")
+            self._step_labels[key] = (lbl, label)
+
+        self.container = ttk.Frame(self, padding=(24, 16, 24, 12))
         self.container.pack(fill="both", expand=True)
-        self.footer = ttk.Frame(self, padding=(20, 4, 20, 12))
+
+        self.footer_outer = ttk.Frame(self, style="CardBorder.TFrame", padding=(0, 1, 0, 0))
+        self.footer_outer.pack(fill="x")
+        self.footer = ttk.Frame(self.footer_outer, style="Footer.TFrame", padding=(24, 10))
         self.footer.pack(fill="x")
         self.status_var = tk.StringVar(value=tr("Ready."))
-        ttk.Label(self.footer, textvariable=self.status_var, style="Status.TLabel", wraplength=590,
+        ttk.Label(self.footer, textvariable=self.status_var, style="Status.TLabel", wraplength=540,
                   justify="left").pack(side="left", fill="x", expand=True)
-        self.footer_right = ttk.Frame(self.footer)
+        self.footer_right = ttk.Frame(self.footer, style="Footer.TFrame")
         self.footer_right.pack(side="right")
+        self.progress = ttk.Progressbar(self.footer_right, mode="indeterminate", length=190)
+        self.progress.pack(side="left", padx=(0, 12))
+        self.progress.pack_forget()
         ttk.Label(self.footer_right, text=tr("Language:"), style="Status.TLabel").pack(side="left", padx=(0, 6))
         self.lang_display = {"en": "English", "ru": "Русский"}
         self.lang_code_by_display = {v: k for k, v in self.lang_display.items()}
@@ -200,9 +326,6 @@ class Linux1401App(tk.Tk):
                                        width=10, values=list(self.lang_display.values()))
         self.lang_combo.pack(side="left")
         self.lang_combo.bind("<<ComboboxSelected>>", self._on_language_selected)
-        self.progress = ttk.Progressbar(self.footer_right, mode="indeterminate", length=200)
-        self.progress.pack(side="left", padx=(10, 0))
-        self.progress.pack_forget()
 
         self.pages = {}
         for name, builder in (("intro", self._page_intro), ("check", self._page_check),
@@ -259,8 +382,9 @@ class Linux1401App(tk.Tk):
             self.progress.pack_forget()
         except Exception:  # noqa: BLE001
             pass
+        self.stepper_outer.destroy()
         self.container.destroy()
-        self.footer.destroy()
+        self.footer_outer.destroy()
         self._build_ui()
         self.title(trf("1401 {} — macOS on the PC you already own", VERSION))
 
@@ -311,9 +435,13 @@ class Linux1401App(tk.Tk):
                     self.status_var.set(str(payload))
                 elif kind == "progress":
                     pct, text = payload
-                    self._show_progress("determinate")
-                    self.progress["value"] = pct
-                    self.status_var.set(f"{text} — {pct}%")
+                    if pct < 0 or pct >= 100:
+                        self._show_progress("indeterminate")
+                        self.status_var.set(str(text))
+                    else:
+                        self._show_progress("determinate")
+                        self.progress["value"] = pct
+                        self.status_var.set(f"{text} — {pct}%")
                 elif kind == "done":
                     self._finish_task(True, payload)
                 elif kind == "error":
@@ -324,13 +452,13 @@ class Linux1401App(tk.Tk):
 
     def _show_progress(self, mode="indeterminate"):
         if not self.progress.winfo_ismapped():
-            self.progress.pack(side="left", padx=(10, 0))
+            self.progress.pack(side="left", padx=(0, 12), before=self.footer_right.winfo_children()[1])
         if mode == "determinate":
             self.progress.stop()
             self.progress.configure(mode="determinate", maximum=100, value=0)
         else:
             self.progress.configure(mode="indeterminate")
-            self.progress.start(12)
+            self.progress.start(14)
 
     def _hide_progress(self):
         self.progress.stop()
@@ -432,25 +560,39 @@ class Linux1401App(tk.Tk):
     def _header(self, parent, step, title, subtitle):
         ttk.Label(parent, text=step.upper(), style="Step.TLabel").pack(anchor="w")
         ttk.Label(parent, text=title, style="Title.TLabel").pack(anchor="w", pady=(2, 4))
-        ttk.Label(parent, text=subtitle, style="Sub.TLabel", wraplength=880, justify="left").pack(anchor="w", pady=(0, 10))
+        ttk.Label(parent, text=subtitle, style="Sub.TLabel", wraplength=920, justify="left").pack(anchor="w", pady=(0, 10))
 
     def _log_box(self, parent, height=12):
-        wrapper = ttk.Frame(parent)
-        wrapper.pack(fill="both", expand=True, pady=(6, 10))
-        text = tk.Text(wrapper, height=height, wrap="word", state="disabled", background="#0d1419",
-                       foreground="#d9e6ed", insertbackground="#ffffff", relief="flat", padx=8, pady=6,
+        border_wrap = ttk.Frame(parent, style="CardBorder.TFrame", padding=1)
+        border_wrap.pack(fill="both", expand=True, pady=(6, 10))
+        wrapper = tk.Frame(border_wrap, background=self._colors["log_bg"])
+        wrapper.pack(fill="both", expand=True)
+        text = tk.Text(wrapper, height=height, wrap="word", state="disabled",
+                       background=self._colors["log_bg"], foreground="#cbd5e1",
+                       insertbackground="#14b8a6", selectbackground="#0d9488", selectforeground="#ffffff",
+                       relief="flat", borderwidth=0, highlightthickness=0, padx=12, pady=10,
                        font=("DejaVu Sans Mono", 9))
         scroll = ttk.Scrollbar(wrapper, orient="vertical", command=text.yview)
         text.configure(yscrollcommand=scroll.set)
         text.pack(side="left", fill="both", expand=True)
         scroll.pack(side="right", fill="y")
-        return wrapper, text
+        return border_wrap, text
 
     def show(self, name):
         for p in self.pages.values():
             p.pack_forget()
         self.pages[name].pack(fill="both", expand=True)
         self.current_page = name
+        order = ("check", "build", "guide", "stick", "done")
+        cur = order.index(name) if name in order else -1
+        for i, key in enumerate(order):
+            lbl, base = self._step_labels[key]
+            if cur >= 0 and i < cur:
+                lbl.configure(text=f"✓ {base}", style="StepDone.TLabel")
+            elif i == cur:
+                lbl.configure(text=base, style="StepActive.TLabel")
+            else:
+                lbl.configure(text=base, style="StepTodo.TLabel")
 
     def _on_close(self):
         if self._busy:
@@ -462,15 +604,18 @@ class Linux1401App(tk.Tk):
 
     # ------------------------------------------------------------------ page 0: intro
     def _page_intro(self, parent):
-        top = ttk.Frame(parent)
+        hero = self._card(parent, padding=(22, 20), pady=(6, 14))
+        top = ttk.Frame(hero, style="Card.TFrame")
         top.pack(fill="x")
         if getattr(self, "_icon_image", None) is not None:
-            ttk.Label(top, image=self._icon_image).pack(side="left", padx=(0, 14))
-        titles = ttk.Frame(top)
+            ttk.Label(top, image=self._icon_image, style="Card.TLabel").pack(side="left", padx=(0, 18))
+        titles = ttk.Frame(top, style="Card.TFrame")
         titles.pack(side="left", fill="x", expand=True)
-        ttk.Label(titles, text=tr("1401 Assistant"), style="Title.TLabel").pack(anchor="w")
-        ttk.Label(titles, text=tr("macOS on the PC you already own — Linux edition"), style="Sub.TLabel").pack(anchor="w")
-        ttk.Separator(parent).pack(fill="x", pady=12)
+        ttk.Label(titles, text=tr("1401 Assistant"), style="HeroTitle.TLabel").pack(anchor="w")
+        ttk.Label(titles, text=tr("macOS on the PC you already own — Linux edition"),
+                  style="CardSub.TLabel").pack(anchor="w", pady=(4, 0))
+
+        body = self._card(parent, padding=(22, 18), pady=(0, 12))
         text = tr(
             "The 1401 Assistant helps you install macOS on this PC, the way Boot Camp put Windows on a Mac.\n\n"
             "It checks this PC, builds the startup files macOS needs for your exact hardware, shows BIOS settings "
@@ -481,22 +626,20 @@ class Linux1401App(tk.Tk):
             "the guide below; the NullMoth app works on any OpenCore setup.\n\n"
             "This Linux build runs the same bundled engine and OpenCore validator as the Windows program."
         )
-        ttk.Label(parent, text=text, wraplength=860, justify="left", style="TLabel").pack(anchor="w")
+        ttk.Label(body, text=text, wraplength=880, justify="left", style="Card.TLabel").pack(anchor="w")
         row = ttk.Frame(parent)
-        row.pack(fill="x", pady=(12, 8))
+        row.pack(fill="x", pady=(6, 0))
         ttk.Button(row, text=tr("OpenCore Install Guide (dortania.github.io)"),
                    command=lambda: webbrowser.open("https://dortania.github.io/OpenCore-Install-Guide/")).pack(side="left")
+        quit_btn = ttk.Button(row, text=tr("Quit"), command=self._on_close)
+        quit_btn.pack(side="right")
+        start_btn = ttk.Button(row, text=tr("Check this PC  >"), style="Accent.TButton",
+                               command=self._go_check)
+        start_btn.pack(side="right", padx=(0, 10))
         ttk.Label(parent, text=tr("Credits: NullMoth Systems · engine based on OpCore Simplify and Hardware Sniffer "
                                   "· OpenCorePkg · ACPICA. This is a PolyForm Noncommercial 1.0.0 project; "
                                   "see LICENSE.txt and NOTICE.md."),
-                  style="Sub.TLabel", wraplength=860, justify="left").pack(anchor="w", side="bottom", pady=(8, 0))
-        buttons = ttk.Frame(parent)
-        buttons.pack(fill="x", pady=(14, 0))
-        quit_btn = ttk.Button(buttons, text=tr("Quit"), command=self._on_close)
-        quit_btn.pack(side="right")
-        start_btn = ttk.Button(buttons, text=tr("Check this PC  >"), style="Accent.TButton",
-                               command=self._go_check)
-        start_btn.pack(side="right", padx=(0, 8))
+                  style="Sub.TLabel", wraplength=900, justify="left").pack(anchor="w", side="bottom", pady=(8, 0))
 
     def _go_check(self):
         self.show("check")
@@ -512,17 +655,17 @@ class Linux1401App(tk.Tk):
         ttk.Label(parent, textvariable=self.check_status, style="TLabel", wraplength=860,
                   justify="left").pack(anchor="w", pady=(0, 6))
 
-        card = ttk.LabelFrame(parent, text=tr("This PC"), padding=(12, 8))
-        card.pack(fill="x", pady=(0, 8))
+        card = self._card(parent, padding=(16, 12), pady=(0, 8))
+        ttk.Label(card, text=tr("This PC"), style="CardBold.TLabel").grid(
+            row=0, column=0, columnspan=2, sticky="w", pady=(0, 6))
         self.hw_vars = {}
-        self._hw_row(card, 0, tr("Board"), "Motherboard")
-        self._hw_row(card, 1, tr("Processor"), "Processor")
-        self._hw_row(card, 2, tr("Graphics"), "Graphics")
-        self._hw_row(card, 3, tr("Network"), "Network")
-        self._hw_row(card, 4, tr("Storage"), "Storage")
-        self._hw_row(card, 5, "BIOS", "BIOS")
-        for i in range(6):
-            card.columnconfigure(1, weight=1)
+        self._hw_row(card, 1, tr("Board"), "Motherboard")
+        self._hw_row(card, 2, tr("Processor"), "Processor")
+        self._hw_row(card, 3, tr("Graphics"), "Graphics")
+        self._hw_row(card, 4, tr("Network"), "Network")
+        self._hw_row(card, 5, tr("Storage"), "Storage")
+        self._hw_row(card, 6, "BIOS", "BIOS")
+        card.columnconfigure(1, weight=1)
 
         log_wrap, self.check_log = self._log_box(parent, height=8)
         self._append_log_to(self.check_log, tr("Nothing is sent anywhere. Press Check this PC to start.\n"))
@@ -538,9 +681,11 @@ class Linux1401App(tk.Tk):
         self.check_again.pack(side="right", padx=(0, 8))
 
     def _hw_row(self, parent, row, label, key):
-        ttk.Label(parent, text=label, font=("DejaVu Sans", 9, "bold")).grid(row=row, column=0, sticky="nw", padx=(0, 10), pady=2)
+        ttk.Label(parent, text=label, style="CardSub.TLabel", font=("DejaVu Sans", 9, "bold")).grid(
+            row=row, column=0, sticky="nw", padx=(0, 14), pady=3)
         var = tk.StringVar(value="—")
-        ttk.Label(parent, textvariable=var, wraplength=700, justify="left").grid(row=row, column=1, sticky="w", pady=2)
+        ttk.Label(parent, textvariable=var, style="Card.TLabel", wraplength=740, justify="left").grid(
+            row=row, column=1, sticky="w", pady=3)
         self.hw_vars[key] = var
 
     def _append_log_to(self, widget, text):
@@ -642,27 +787,29 @@ class Linux1401App(tk.Tk):
         self._header(parent, tr("Step 2 of 5 — Build the Mac setup"), tr("Build the Mac setup"),
                      tr("1401 picks the newest macOS your hardware runs, builds the startup files (OpenCore EFI) for "
                         "it, and checks them with OpenCore's own validator. It downloads OpenCore and the needed drivers."))
-        opts = ttk.LabelFrame(parent, text=tr("Build options"), padding=(12, 10))
-        opts.pack(fill="x", pady=(0, 8))
+        opts = self._card(parent, padding=(16, 12), pady=(0, 8))
+        ttk.Label(opts, text=tr("Build options"), style="CardBold.TLabel").grid(
+            row=0, column=0, columnspan=3, sticky="w", pady=(0, 6))
 
-        ttk.Label(opts, text=tr("macOS version:")).grid(row=0, column=0, sticky="w", padx=(0, 10), pady=4)
+        ttk.Label(opts, text=tr("macOS version:"), style="Card.TLabel").grid(row=1, column=0, sticky="w", padx=(0, 12), pady=4)
         self.var_legacy = tk.BooleanVar(value=False)
         self._mac_choices = self._mac_labels()
         self.mac_var = tk.StringVar(value=self._mac_choices[0][0])
         self.mac_combo = ttk.Combobox(opts, textvariable=self.mac_var, state="readonly", width=44,
                                       values=[label for label, _code in self._mac_choices])
-        self.mac_combo.grid(row=0, column=1, sticky="w", pady=4)
+        self.mac_combo.grid(row=1, column=1, sticky="w", pady=4)
 
         ttk.Checkbutton(opts, text=tr("Experimental: older macOS releases (Mac OS X 10.7 – macOS 14 Sonoma)"),
-                        variable=self.var_legacy, command=self._update_mac_choices).grid(
-            row=1, column=0, columnspan=3, sticky="w", pady=(6, 2))
+                        variable=self.var_legacy, command=self._update_mac_choices,
+                        style="Card.TCheckbutton").grid(row=2, column=0, columnspan=3, sticky="w", pady=(8, 2))
         self.var_exp = tk.BooleanVar(value=False)
         ttk.Checkbutton(opts, text=tr("Include experimental drivers (Wi-Fi, AMD RDNA 4 graphics, USB and power fixes)"),
-                        variable=self.var_exp).grid(row=2, column=0, columnspan=3, sticky="w", pady=2)
+                        variable=self.var_exp, style="Card.TCheckbutton").grid(
+            row=3, column=0, columnspan=3, sticky="w", pady=2)
         self.var_arm = tk.BooleanVar(value=False)
         ttk.Checkbutton(opts, text=tr("Also set up ARM apps (opt-in): after macOS starts, 1401 offers to finish setting "
-                                      "up ARM app support with one click"), variable=self.var_arm).grid(
-            row=3, column=0, columnspan=3, sticky="w", pady=2)
+                                      "up ARM app support with one click"), variable=self.var_arm,
+                        style="Card.TCheckbutton").grid(row=4, column=0, columnspan=3, sticky="w", pady=2)
 
         self.build_summary_var = tk.StringVar(value=tr("No build yet. Choose a macOS version and press Build."))
         ttk.Label(parent, textvariable=self.build_summary_var, wraplength=860, justify="left").pack(anchor="w", pady=(0, 4))
@@ -813,7 +960,8 @@ class Linux1401App(tk.Tk):
                         "the exact board manual, then take a photo before restarting. Turn TPM/PTT and SGX off only "
                         "if a later step explicitly asks for it — 1401 never asks for those."))
         wrapper, self.guide_text = self._log_box(parent, height=19)
-        self.guide_text.configure(font=("DejaVu Sans", 10), background="#ffffff", foreground="#172026")
+        self.guide_text.configure(font=("DejaVu Sans", 10), background="#131a21", foreground="#e6edf3",
+                                  padx=16, pady=12, spacing1=2, spacing3=3)
         row = ttk.Frame(parent)
         row.pack(fill="x", pady=(4, 0))
         ttk.Button(row, text=tr("< Back"), command=lambda: self.show("build")).pack(side="left")
@@ -893,20 +1041,27 @@ class Linux1401App(tk.Tk):
                   wraplength=860, justify="left").pack(anchor="w")
 
         columns = ("device", "model", "size", "status")
-        tree_wrap = ttk.Frame(parent)
-        tree_wrap.pack(fill="x", pady=(8, 4))
-        self.disk_tree = ttk.Treeview(tree_wrap, columns=columns, show="headings", height=5, selectmode="browse")
-        for col, title, width, anchor in (("device", tr("Device"), 110, "w"), ("model", tr("Model"), 240, "w"),
-                                          ("size", tr("Size"), 90, "e"), ("status", tr("Status"), 380, "w")):
+        tree_outer = ttk.Frame(parent, style="CardBorder.TFrame", padding=1)
+        tree_outer.pack(fill="x", pady=(8, 6))
+        tree_wrap = tk.Frame(tree_outer, background=self._colors["surface"])
+        tree_wrap.pack(fill="x")
+        self.disk_tree = ttk.Treeview(tree_wrap, columns=columns, show="headings", height=4, selectmode="browse")
+        for col, title, width, anchor, stretch in (
+                ("device", tr("Device"), 90, "w", False),
+                ("model", tr("Model"), 170, "w", False),
+                ("size", tr("Size"), 85, "e", False),
+                ("status", tr("Status"), 520, "w", True)):
             self.disk_tree.heading(col, text=title)
-            self.disk_tree.column(col, width=width, anchor=anchor, stretch=(col == "status"))
+            self.disk_tree.column(col, width=width, minwidth=width if not stretch else 320,
+                                  anchor=anchor, stretch=stretch)
         dscroll = ttk.Scrollbar(tree_wrap, orient="vertical", command=self.disk_tree.yview)
         self.disk_tree.configure(yscrollcommand=dscroll.set)
         self.disk_tree.pack(side="left", fill="x", expand=True)
         dscroll.pack(side="right", fill="y")
         self.disk_tree.bind("<<TreeviewSelect>>", lambda _e: self._disk_selected())
         self.disk_detail = tk.StringVar(value=tr("Press Refresh to look for USB sticks."))
-        ttk.Label(parent, textvariable=self.disk_detail, wraplength=860, justify="left").pack(anchor="w", pady=(0, 4))
+        ttk.Label(parent, textvariable=self.disk_detail, style="Sub.TLabel",
+                  wraplength=920, justify="left").pack(anchor="w", pady=(0, 4))
 
         log_wrap, self.stick_log = self._log_box(parent, height=11)
         self._append_log_to(self.stick_log, tr("Nothing on the stick is changed until you press Erase and create and "
@@ -914,7 +1069,7 @@ class Linux1401App(tk.Tk):
         row = ttk.Frame(parent)
         row.pack(fill="x", pady=(4, 0))
         ttk.Button(row, text=tr("< Back"), command=lambda: self.show("guide")).pack(side="left")
-        self.erase_button = ttk.Button(row, text=tr("Erase and create"), style="Accent.TButton",
+        self.erase_button = ttk.Button(row, text=tr("Erase and create"), style="Danger.TButton",
                                        state="disabled", command=self._do_write)
         self.erase_button.pack(side="right")
 
@@ -1073,7 +1228,13 @@ class Linux1401App(tk.Tk):
                          buttons=[self.erase_button], log=self.stick_log)
 
     def _write_progress(self, done, total, label=""):
-        pct = int(done * 100 / total) if total else 0
+        if not total or total <= 0:
+            self.q.put(("progress", (-1, tr(label) if label else tr("verifying and finishing the stick…"))))
+            return
+        pct = int(done * 100 / total)
+        if pct >= 100:
+            self.q.put(("progress", (-1, tr("verifying and finishing the stick…"))))
+            return
         self.q.put(("progress", (pct, tr(label) if label else tr("writing the macOS installer stick"))))
 
     def _write_done(self, res):
@@ -1087,8 +1248,10 @@ class Linux1401App(tk.Tk):
     def _page_done(self, parent):
         self._header(parent, tr("Step 5 of 5 — Done"), tr("The macOS stick is ready."),
                      tr("The stick is unmounted and safe to remove. Restart the PC and boot from it to install macOS."))
+        card = self._card(parent, padding=(22, 18), pady=(6, 14))
         self.done_name_var = tk.StringVar(value="")
-        ttk.Label(parent, textvariable=self.done_name_var, font=("DejaVu Sans", 11, "bold")).pack(anchor="w", pady=(0, 8))
+        ttk.Label(card, textvariable=self.done_name_var, style="Summary.TLabel",
+                  font=("DejaVu Sans", 12, "bold")).pack(anchor="w", pady=(0, 12))
         steps = tr(
             "1. Restart and open your board's boot menu (the key is in your BIOS steps), then choose the stick.\n\n"
             "2. In the 1401 boot menu choose \"Install macOS\" and follow Apple's installer. The screen can stay still "
@@ -1096,10 +1259,10 @@ class Linux1401App(tk.Tk):
             "3. When macOS is running, open the NullMoth folder on the stick and run 1401.app to finish the NVIDIA "
             "driver (if your PC has a supported NVIDIA card)."
         )
-        ttk.Label(parent, text=steps, wraplength=860, justify="left").pack(anchor="w")
+        ttk.Label(card, text=steps, style="Card.TLabel", wraplength=880, justify="left").pack(anchor="w")
         ttk.Label(parent, text=tr("Keep the stick plugged in until the installation finishes. The installer erases the "
                                   "destination disk you choose in Disk Utility, not this USB stick."),
-                  style="Sub.TLabel", wraplength=860, justify="left").pack(anchor="w", pady=(10, 0))
+                  style="Sub.TLabel", wraplength=900, justify="left").pack(anchor="w", pady=(4, 0))
         row = ttk.Frame(parent)
         row.pack(fill="x", pady=(18, 0), side="bottom")
         ttk.Button(row, text=tr("Write another stick"), command=lambda: self._go_stick()).pack(side="left")

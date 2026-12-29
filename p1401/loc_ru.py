@@ -520,4 +520,13 @@ RU = {
     "The build downloads OpenCore and kexts once into ~/.cache/1401, then creates the EFI in ~/.local/share/1401/builds/.\n":
         "Сборка один раз скачивает OpenCore и кексты в ~/.cache/1401, затем создаёт EFI в ~/.local/share/1401/builds/.\n",
     "downloading the macOS recovery image from Apple": "загрузка recovery-образа macOS с серверов Apple",
+    "verifying and finishing the stick…": "проверка и завершение записи флешки…",
+    "copying 1401 Mac companion app to the stick": "копирование приложения 1401.app на флешку",
+    "flushing writes to the stick (this can take a minute)": "синхронизация записи на флешку (может занять минуту)",
+    "unmounting the stick": "размонтирование флешки",
+    "1. Check": "1. Проверка",
+    "2. Build": "2. Сборка",
+    "3. BIOS": "3. BIOS",
+    "4. USB stick": "4. Флешка",
+    "5. Done": "5. Готово",
 }
