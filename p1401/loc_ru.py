@@ -566,4 +566,7 @@ RU = {
         "ВНИМАНИЕ проверка не пройдена; исходный config.plist восстановлен: {}\n",
     "ocvalidate failed; original config.plist was restored.":
         "Проверка ocvalidate не пройдена; исходный config.plist восстановлен.",
+    "Fix from stick logs": "Автофикс по логам",
+    "Could not copy boot logs from the stick.": "Не удалось скопировать логи загрузки с флешки.",
+    "Rebuilding EFI with {} boot log(s)…": "Пересборка EFI с учётом логов ({})…",
 }

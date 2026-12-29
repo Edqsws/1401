@@ -904,7 +904,7 @@ class Linux1401App(tk.Tk):
         self.mac_combo.configure(values=values)
         self._set_mac_code(current)
 
-    def _do_build(self):
+    def _do_build(self, boot_logs=None):
         if self._busy:
             return
         if not self.report_path or not os.path.isfile(self.report_path):
@@ -922,6 +922,7 @@ class Linux1401App(tk.Tk):
             p_timeout = 10
         policy = engine.Policy(macos=macos, legacy=self.var_legacy.get(),
                                experimental_drivers=self.var_exp.get(),
+                               boot_logs=list(boot_logs or []),
                                oc_theme=self.oc_theme_var.get() or "NullMothDark",
                                picker_timeout=p_timeout,
                                quiet_boot=self.var_quiet_boot.get())
@@ -1129,6 +1130,7 @@ class Linux1401App(tk.Tk):
         row.pack(fill="x", pady=(4, 0))
         ttk.Button(row, text=tr("< Back"), command=lambda: self.show("guide")).pack(side="left")
         ttk.Button(row, text=tr("Read stick logs"), command=self._read_stick_logs).pack(side="left", padx=(8, 0))
+        ttk.Button(row, text=tr("Fix from stick logs"), command=self._rebuild_from_stick_logs).pack(side="left", padx=(8, 0))
         ttk.Button(row, text=tr("Apply theme to stick"), command=self._apply_theme_to_stick).pack(side="left", padx=(8, 0))
         self.erase_button = ttk.Button(row, text=tr("Erase and create"), style="Danger.TButton",
                                        state="disabled", command=self._do_write)
@@ -1441,6 +1443,33 @@ class Linux1401App(tk.Tk):
         if data["highlights"]:
             self._append_log(tr("Key lines:") + "\n" + "\n".join("  " + x for x in data["highlights"]) + "\n")
         self._append_log(data["text"][-6000:] + "\n")
+
+    def _rebuild_from_stick_logs(self):
+        if not self.report_path or not os.path.isfile(self.report_path):
+            messagebox.showwarning("1401", tr("Run Check this PC first."), parent=self)
+            return
+        mp = self._find_mounted_1401()
+        if not mp:
+            return
+        logs = linux_extras.find_boot_logs(mp)
+        if not logs:
+            messagebox.showinfo("1401", trf("No opencore-*.txt or panic logs found in {}\n", mp), parent=self)
+            return
+        dest = _unique_dir(os.path.join(self.data, "boot-logs"), "logs")
+        copied = []
+        for src in logs[:5]:
+            dst = os.path.join(dest, os.path.basename(src))
+            try:
+                shutil.copy2(src, dst)
+                copied.append(dst)
+            except OSError:
+                continue
+        if not copied:
+            messagebox.showerror("1401", tr("Could not copy boot logs from the stick."), parent=self)
+            return
+        self.show("build")
+        self.build_summary_var.set(trf("Rebuilding EFI with {} boot log(s)…", len(copied)))
+        self._do_build(boot_logs=copied)
 
     def _apply_theme_to_stick(self):
         mp = self._find_mounted_1401()
