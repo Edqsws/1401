@@ -373,6 +373,72 @@ def session():
     raise AppleError(f"osrecovery gave no session cookie (headers: {dict(r.headers)})")
 
 
+def _has_http_proxy():
+    proxies = urllib.request.getproxies()
+    return any(k.lower() in ("http", "https", "all") and v for k, v in proxies.items())
+
+
+def _recovery_keepalive(post, scheme="https"):
+    """GET / and POST /InstallationPayload/RecoveryImage on one keep-alive connection.
+
+    osrecovery.apple.com rejects the POST with HTTP 403 when it hits a different backend node than the GET that
+    issued the session cookie (measured 12-29: 20/20 OK with keep-alive across HTTP/HTTPS vs 1/10 OK with
+    Connection: close). Keeping both requests on one TCP/TLS socket pins them to the same node.
+    """
+    host = "osrecovery.apple.com"
+    if scheme == "https":
+        conn = http.client.HTTPSConnection(host, timeout=TIMEOUT, context=tls.context())
+    else:
+        conn = http.client.HTTPConnection(host, timeout=TIMEOUT)
+    try:
+        conn.request("GET", "/", headers={"Host": host, "User-Agent": UA, "Connection": "keep-alive"})
+        r0 = conn.getresponse()
+        r0.read(1 << 20)
+        if r0.status != 200:
+            raise AppleError(f"{scheme}://{host}/: HTTPError: HTTP Error {r0.status}: {r0.reason}")
+        sess = None
+        for k, v in r0.getheaders():
+            if k.lower() == "set-cookie":
+                for c in v.split("; "):
+                    if c.startswith("session="):
+                        sess = c
+                        break
+                if sess:
+                    break
+        if not sess:
+            raise AppleError(f"osrecovery gave no session cookie (headers: {dict(r0.getheaders())})")
+        if r0.will_close:
+            raise AppleError("osrecovery closed the keep-alive session connection")
+        body = "\n".join(f"{k}={v}" for k, v in post.items()).encode()
+        conn.request("POST", "/InstallationPayload/RecoveryImage", body=body,
+                     headers={"Host": host, "User-Agent": UA, "Cookie": sess,
+                              "Content-Type": "text/plain", "Connection": "close"})
+        r = conn.getresponse()
+        data = r.read()
+        if r.status != 200:
+            raise AppleError(f"{scheme}://{host}/InstallationPayload/RecoveryImage: "
+                             f"HTTPError: HTTP Error {r.status}: {r.reason}")
+        return data
+    finally:
+        conn.close()
+
+
+def _recovery_post(post, sess=None):
+    """Fetch RecoveryImage payload bytes. Uses a single keep-alive connection when starting a new session
+    so Apple's session cookie stays pinned to one backend node; falls back to _open (DoH, proxy, curl)."""
+    if sess is None and not _has_http_proxy():
+        for scheme in ("https", "http"):
+            try:
+                return _recovery_keepalive(post, scheme=scheme)
+            except (AppleError, OSError, http.client.HTTPException):
+                continue
+    r = _open("http://osrecovery.apple.com/InstallationPayload/RecoveryImage",
+              {"Host": "osrecovery.apple.com", "Cookie": (sess if sess else session()),
+               "Content-Type": "text/plain"},
+              "\n".join(f"{k}={v}" for k, v in post.items()).encode())
+    return r.read()
+
+
 def image_info(darwin_major, sess=None):
     """Asks Apple which recovery image serves this macOS. Returns URLs + tokens; downloads nothing."""
     if darwin_major not in TARGETS:
@@ -385,16 +451,13 @@ def image_info(darwin_major, sess=None):
         post = {"cid": _hex(16), "sn": OLD_MLB.get(darwin_major, MLB_ZERO), "bid": board, "k": _hex(64), "fg": _hex(64),
                 "os": "default" if old else "latest"}
         try:
-            r = _open("http://osrecovery.apple.com/InstallationPayload/RecoveryImage",
-                      {"Host": "osrecovery.apple.com", "Cookie": (sess if attempt == 0 and sess else session()),
-                       "Content-Type": "text/plain"},
-                      "\n".join(f"{k}={v}" for k, v in post.items()).encode())
+            payload = _recovery_post(post, sess if attempt == 0 and sess else None)
             break
         except AppleError as e:
             if "HTTP Error 403" not in str(e) or attempt + 1 == FORBIDDEN_TRIES:
                 raise
             time.sleep(3 * (attempt + 1))
-    info = dict(l.split(": ", 1) for l in r.read().decode().splitlines() if ": " in l)
+    info = dict(l.split(": ", 1) for l in payload.decode().splitlines() if ": " in l)
     missing = [k for k in ("AP", "AU", "AH", "AT", "CU", "CH", "CT") if k not in info]
     if missing:
         raise AppleError(f"Apple's answer for {board} lacks {missing}")
