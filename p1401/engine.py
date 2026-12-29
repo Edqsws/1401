@@ -228,6 +228,10 @@ class Policy:
     # drive (a USB SSD, or a drive macOS can see); the internal ones stay as they are. Off by default: the stick-to-first-boot
     # path for an external target has not been run on a VMD machine, so it is opt-in until a tester confirms it.
     external_target: bool = False
+    # Linux-fork OpenCanopy boot picker customization (NullMothDark / GoldenGate / Builtin).
+    oc_theme: str = "NullMothDark"
+    picker_timeout: int = 10
+    quiet_boot: bool = False
 
 
 @dataclass
@@ -1305,7 +1309,11 @@ def build(report_path, acpi_dir, out_dir, policy=None, echo=False, download=True
                 res.policy_changes += restored
                 try:
                     from . import opencore_theme  # noqa: PLC0415
-                    res.policy_changes += opencore_theme.apply(out_dir, h.notices)
+                    res.policy_changes += opencore_theme.apply(
+                        out_dir, h.notices,
+                        theme=getattr(policy, "oc_theme", "NullMothDark"),
+                        timeout=getattr(policy, "picker_timeout", 10),
+                        quiet_boot=getattr(policy, "quiet_boot", False))
                 except Exception as e:  # noqa: BLE001 - cosmetic theme never stops a build
                     h.notices.append(f"NullMothDark OpenCanopy theme skipped ({type(e).__name__}: {e}).")
                 res.validation = validate_mod.validate(out_dir)

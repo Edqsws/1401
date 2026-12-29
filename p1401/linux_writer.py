@@ -227,7 +227,7 @@ def _copy_mac_app(mount_root, log=print):
 
 
 def write_stick(disk, build_dir, report_path, recovery_info, cache_dir, *, progress=None, log=print,
-                arm_apps=False, allow_large=False, recovery_dir=None, cache_root=None):
+                arm_apps=False, allow_large=False, recovery_dir=None, cache_root=None, keep_cache=False):
     """Write the currently built EFI and macOS recovery image to `disk`.  Returns a result dict."""
     ok, why = linux_usb.eligible(disk, allow_large)
     if not ok:
@@ -301,7 +301,9 @@ def write_stick(disk, build_dir, report_path, recovery_info, cache_dir, *, progr
                 log("OK the stick is unmounted and safe to remove")
             except Exception as e:  # noqa: BLE001 - keep the original write error if there was one
                 log(f"WARN could not unmount the stick cleanly: {e}")
-    if cache_dir:
+    if cache_dir and not keep_cache:
         shutil.rmtree(cache_dir, ignore_errors=True)
+    elif cache_dir and keep_cache:
+        log(f"OK kept recovery cache at {cache_dir}")
     return {"root": mountpoint, "stick": stick_name, "device": current.get("Device"), "nullmoth": res.get("nullmoth"),
             "copied_mac_app": True}

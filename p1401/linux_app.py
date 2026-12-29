@@ -21,7 +21,7 @@ import webbrowser
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
-from . import efi_export, engine, guide, legacy, linux_usb, linux_writer, loc, validate
+from . import efi_export, engine, guide, legacy, linux_extras, linux_usb, linux_writer, loc, opencore_theme, validate
 from .linux_usb import GiB, UsbError
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -138,12 +138,16 @@ class Linux1401App(tk.Tk):
         self.guide_key = None
         self.write_result = None
         self.disks_by_iid = {}
+        self._speed = linux_extras.SpeedMeter()
+        self._last_progress_label = ""
+        self._update_info = None
 
         self._style()
         self._build_ui()
         self.protocol("WM_DELETE_WINDOW", self._on_close)
         self._poll_after = self.after(80, self._poll_queue)
         self.show("intro")
+        self._start_update_check()
 
     def destroy(self):
         try:
@@ -302,6 +306,9 @@ class Linux1401App(tk.Tk):
             lbl = ttk.Label(stepper, text=label, style="StepTodo.TLabel")
             lbl.pack(side="left")
             self._step_labels[key] = (lbl, label)
+        self.update_btn = ttk.Button(stepper, text="", command=self._open_update_url)
+        if self._update_info:
+            self._show_update_banner(self._update_info)
 
         self.container = ttk.Frame(self, padding=(24, 16, 24, 12))
         self.container.pack(fill="both", expand=True)
@@ -370,6 +377,10 @@ class Linux1401App(tk.Tk):
             "arm": self.var_arm.get(),
             "allow_large": self.var_allow_large.get(),
             "local_recovery": self.var_local_recovery.get(),
+            "keep_cache": self.var_keep_cache.get(),
+            "oc_theme": self.oc_theme_var.get(),
+            "picker_timeout": self.picker_timeout_var.get(),
+            "quiet_boot": self.var_quiet_boot.get(),
             "recovery_path": self.local_recovery_path.get(),
             "mac_code": self._mac_code(),
             "check_log": self._widget_text(getattr(self, "check_log", None)),
@@ -393,6 +404,10 @@ class Linux1401App(tk.Tk):
         self.var_arm.set(snap["arm"])
         self.var_allow_large.set(snap["allow_large"])
         self.var_local_recovery.set(snap["local_recovery"])
+        self.var_keep_cache.set(snap["keep_cache"])
+        self.oc_theme_var.set(snap["oc_theme"])
+        self.picker_timeout_var.set(snap["picker_timeout"])
+        self.var_quiet_boot.set(snap["quiet_boot"])
         self.local_recovery_path.set(snap["recovery_path"])
         self._update_mac_choices()
         self._set_mac_code(snap["mac_code"])
@@ -410,6 +425,8 @@ class Linux1401App(tk.Tk):
             self._set_log_text(self.build_log, snap["build_log"])
         if self.build_result:
             self._show_build_result()
+        if self.raw_report:
+            self.copy_specs_btn.configure(state="normal")
         if snap["stick_log"]:
             self._set_log_text(self.stick_log, snap["stick_log"])
 
@@ -433,6 +450,8 @@ class Linux1401App(tk.Tk):
                     self._append_log(payload)
                 elif kind == "status":
                     self.status_var.set(str(payload))
+                elif kind == "update":
+                    self._show_update_banner(payload)
                 elif kind == "progress":
                     pct, text = payload
                     if pct < 0 or pct >= 100:
@@ -631,6 +650,9 @@ class Linux1401App(tk.Tk):
         row.pack(fill="x", pady=(6, 0))
         ttk.Button(row, text=tr("OpenCore Install Guide (dortania.github.io)"),
                    command=lambda: webbrowser.open("https://dortania.github.io/OpenCore-Install-Guide/")).pack(side="left")
+        if linux_extras.list_builds(self.builds_dir):
+            ttk.Button(row, text=tr("Load previous build"),
+                       command=self._load_latest_build).pack(side="left", padx=(8, 0))
         quit_btn = ttk.Button(row, text=tr("Quit"), command=self._on_close)
         quit_btn.pack(side="right")
         start_btn = ttk.Button(row, text=tr("Check this PC  >"), style="Accent.TButton",
@@ -674,6 +696,10 @@ class Linux1401App(tk.Tk):
         row.pack(fill="x", pady=(4, 0))
         back = ttk.Button(row, text=tr("< Back"), command=lambda: self.show("intro"))
         back.pack(side="left")
+        self.copy_specs_btn = ttk.Button(row, text=tr("Copy specs"), command=self._copy_specs, state="disabled")
+        self.copy_specs_btn.pack(side="left", padx=(8, 0))
+        if linux_extras.list_scans(self.scans_dir):
+            ttk.Button(row, text=tr("Load previous scan"), command=self._load_latest_scan).pack(side="left", padx=(8, 0))
         self.check_continue = ttk.Button(row, text=tr("Continue to Build  >"), style="Accent.TButton",
                                          command=lambda: self.show("build"), state="disabled")
         self.check_continue.pack(side="right")
@@ -751,6 +777,7 @@ class Linux1401App(tk.Tk):
         self.check_status.set(tr("This PC was checked. Continue, or check again."))
         self.check_again.configure(state="normal")
         self.check_continue.configure(state="normal")
+        self.copy_specs_btn.configure(state="normal")
         self.status_var.set(tr("This PC was checked."))
 
     def _populate_hardware(self, rep):
@@ -811,6 +838,23 @@ class Linux1401App(tk.Tk):
                                       "up ARM app support with one click"), variable=self.var_arm,
                         style="Card.TCheckbutton").grid(row=4, column=0, columnspan=3, sticky="w", pady=2)
 
+        theme_row = ttk.Frame(opts, style="Card.TFrame")
+        theme_row.grid(row=5, column=0, columnspan=3, sticky="w", pady=(8, 2))
+        ttk.Label(theme_row, text=tr("OpenCore theme:"), style="Card.TLabel").pack(side="left", padx=(0, 8))
+        self.oc_theme_var = tk.StringVar(value="NullMothDark")
+        self.oc_theme_combo = ttk.Combobox(theme_row, textvariable=self.oc_theme_var, state="readonly",
+                                           width=16, values=list(opencore_theme.THEMES))
+        self.oc_theme_combo.pack(side="left")
+        ttk.Button(theme_row, text=tr("Preview"), command=self._preview_theme).pack(side="left", padx=(8, 18))
+        ttk.Label(theme_row, text=tr("Timeout (s):"), style="Card.TLabel").pack(side="left", padx=(0, 6))
+        self.picker_timeout_var = tk.StringVar(value="10")
+        ttk.Combobox(theme_row, textvariable=self.picker_timeout_var, state="readonly",
+                     width=5, values=["3", "5", "10", "20"]).pack(side="left")
+        self.var_quiet_boot = tk.BooleanVar(value=False)
+        ttk.Checkbutton(opts, text=tr("Quiet boot (remove -v — enable only after macOS already boots stably)"),
+                        variable=self.var_quiet_boot, style="Card.TCheckbutton").grid(
+            row=6, column=0, columnspan=3, sticky="w", pady=(4, 0))
+
         self.build_summary_var = tk.StringVar(value=tr("No build yet. Choose a macOS version and press Build."))
         ttk.Label(parent, textvariable=self.build_summary_var, wraplength=860, justify="left").pack(anchor="w", pady=(0, 4))
 
@@ -823,6 +867,8 @@ class Linux1401App(tk.Tk):
         ttk.Button(row, text=tr("< Back"), command=lambda: self.show("check")).pack(side="left")
         self.save_efi_button = ttk.Button(row, text=tr("Save EFI as zip…"), state="disabled", command=self._save_efi_zip)
         self.save_efi_button.pack(side="left", padx=(8, 0))
+        self.open_build_btn = ttk.Button(row, text=tr("Open folder"), state="disabled", command=self._open_build_folder)
+        self.open_build_btn.pack(side="left", padx=(8, 0))
         self.build_continue = ttk.Button(row, text=tr("Continue to BIOS steps  >"), style="Accent.TButton",
                                          state="disabled", command=self._go_guide)
         self.build_continue.pack(side="right")
@@ -870,8 +916,15 @@ class Linux1401App(tk.Tk):
                                               "releases checkbox to build one."), parent=self)
             return
         build_dir = _unique_dir(self.builds_dir, "build")
+        try:
+            p_timeout = int(self.picker_timeout_var.get())
+        except (TypeError, ValueError):
+            p_timeout = 10
         policy = engine.Policy(macos=macos, legacy=self.var_legacy.get(),
-                               experimental_drivers=self.var_exp.get())
+                               experimental_drivers=self.var_exp.get(),
+                               oc_theme=self.oc_theme_var.get() or "NullMothDark",
+                               picker_timeout=p_timeout,
+                               quiet_boot=self.var_quiet_boot.get())
         self.build_continue.configure(state="disabled")
         self.build_summary_var.set(tr("Building the startup files for this PC…"))
         self._active_log = self.build_log
@@ -909,6 +962,7 @@ class Linux1401App(tk.Tk):
         self.build_button.configure(state="normal")
         self.build_continue.configure(state="normal")
         self.save_efi_button.configure(state="normal")
+        self.open_build_btn.configure(state="normal")
 
     def _build_done(self, build_dir, res):
         self.build_dir = build_dir
@@ -924,6 +978,7 @@ class Linux1401App(tk.Tk):
         self.build_button.configure(state="normal")
         self.build_continue.configure(state="normal")
         self.save_efi_button.configure(state="normal")
+        self.open_build_btn.configure(state="normal")
         self.status_var.set(trf("Built the EFI for {}.", name))
 
     def _save_efi_zip(self):
@@ -967,6 +1022,7 @@ class Linux1401App(tk.Tk):
         ttk.Button(row, text=tr("< Back"), command=lambda: self.show("build")).pack(side="left")
         self.guide_open_btn = ttk.Button(row, text=tr("Open illustrated guide in browser"), command=self._open_guide_html)
         self.guide_open_btn.pack(side="left", padx=(8, 0))
+        ttk.Button(row, text=tr("Reboot to BIOS"), command=self._reboot_bios).pack(side="left", padx=(8, 0))
         self.guide_continue = ttk.Button(row, text=tr("Continue to the macOS stick  >"), style="Accent.TButton",
                                          state="disabled", command=lambda: self._go_stick())
         self.guide_continue.pack(side="right")
@@ -1037,6 +1093,9 @@ class Linux1401App(tk.Tk):
                         variable=self.var_local_recovery).pack(side="left")
         self.local_recovery_path = tk.StringVar(value="")
         ttk.Button(recovery_row, text=tr("Choose folder…"), command=self._choose_recovery_dir).pack(side="left", padx=(8, 0))
+        self.var_keep_cache = tk.BooleanVar(value=True)
+        ttk.Checkbutton(parent, text=tr("Keep downloaded macOS recovery cache for re-writing sticks"),
+                        variable=self.var_keep_cache).pack(anchor="w", pady=(4, 0))
         ttk.Label(parent, textvariable=self.local_recovery_path, style="Sub.TLabel",
                   wraplength=860, justify="left").pack(anchor="w")
 
@@ -1069,6 +1128,8 @@ class Linux1401App(tk.Tk):
         row = ttk.Frame(parent)
         row.pack(fill="x", pady=(4, 0))
         ttk.Button(row, text=tr("< Back"), command=lambda: self.show("guide")).pack(side="left")
+        ttk.Button(row, text=tr("Read stick logs"), command=self._read_stick_logs).pack(side="left", padx=(8, 0))
+        ttk.Button(row, text=tr("Apply theme to stick"), command=self._apply_theme_to_stick).pack(side="left", padx=(8, 0))
         self.erase_button = ttk.Button(row, text=tr("Erase and create"), style="Danger.TButton",
                                        state="disabled", command=self._do_write)
         self.erase_button.pack(side="right")
@@ -1211,7 +1272,10 @@ class Linux1401App(tk.Tk):
         build_dir = self.build_dir
         arm_apps = self.var_arm.get()
         allow_large = self.var_allow_large.get()
+        keep_cache = self.var_keep_cache.get()
         cache_root = self.recovery_cache
+        self._speed.reset()
+        self._last_progress_label = ""
 
         def work():
             local_info, cache_dir = linux_writer.prepare_recovery(
@@ -1220,7 +1284,7 @@ class Linux1401App(tk.Tk):
             return linux_writer.write_stick(
                 disk, build_dir, report_path, local_info, cache_dir,
                 progress=self._write_progress, log=print, arm_apps=arm_apps,
-                allow_large=allow_large, cache_root=cache_root)
+                allow_large=allow_large, cache_root=cache_root, keep_cache=keep_cache)
 
         self._start_task(tr("Writing the macOS installer stick…"), work,
                          on_done=self._write_done,
@@ -1229,13 +1293,180 @@ class Linux1401App(tk.Tk):
 
     def _write_progress(self, done, total, label=""):
         if not total or total <= 0:
+            self._speed.reset()
+            self._last_progress_label = label
             self.q.put(("progress", (-1, tr(label) if label else tr("verifying and finishing the stick…"))))
             return
+        if label != self._last_progress_label:
+            self._speed.reset()
+            self._last_progress_label = label
         pct = int(done * 100 / total)
         if pct >= 100:
             self.q.put(("progress", (-1, tr("verifying and finishing the stick…"))))
             return
-        self.q.put(("progress", (pct, tr(label) if label else tr("writing the macOS installer stick"))))
+        mb_s, eta = self._speed.update(done, total)
+        base = tr(label) if label else tr("writing the macOS installer stick")
+        parts = [base]
+        if mb_s >= 0.1:
+            parts.append(f"{mb_s:.1f} MB/s")
+        eta_s = linux_extras.format_eta(eta)
+        if eta_s:
+            parts.append(f"ETA {eta_s}")
+        self.q.put(("progress", (pct, " · ".join(parts))))
+
+    # ------------------------------------------------------------------ extras
+    def _start_update_check(self):
+        def check():
+            info = linux_extras.check_latest_release(VERSION)
+            if info:
+                self.q.put(("update", info))
+        threading.Thread(target=check, daemon=True).start()
+
+    def _show_update_banner(self, info):
+        self._update_info = info
+        try:
+            self.update_btn.configure(text=trf("Update: {}", info["tag"]))
+            if not self.update_btn.winfo_ismapped():
+                self.update_btn.pack(side="right")
+        except tk.TclError:
+            pass
+
+    def _open_update_url(self):
+        if self._update_info and self._update_info.get("url"):
+            webbrowser.open(self._update_info["url"])
+
+    def _load_latest_scan(self):
+        scans = linux_extras.list_scans(self.scans_dir)
+        if not scans:
+            messagebox.showinfo("1401", tr("No previous scan found."), parent=self)
+            return
+        self._scan_done(scans[0]["dir"])
+
+    def _load_latest_build(self):
+        builds = linux_extras.list_builds(self.builds_dir)
+        if not builds:
+            messagebox.showinfo("1401", tr("No previous build found."), parent=self)
+            return
+        try:
+            res, scan_dir, report_path = linux_extras.load_saved_build(builds[0]["dir"], self.scans_dir)
+        except Exception as e:  # noqa: BLE001
+            messagebox.showerror("1401", str(e), parent=self)
+            return
+        if report_path and os.path.isfile(report_path):
+            try:
+                with open(report_path, encoding="utf-8") as fh:
+                    self.raw_report = json.load(fh)
+                self.scan_dir = scan_dir
+                self.report_path = report_path
+                self._populate_hardware(self.raw_report)
+                self.check_status.set(tr("This PC was checked. Continue, or check again."))
+                self.check_again.configure(state="normal")
+                self.check_continue.configure(state="normal")
+                self.copy_specs_btn.configure(state="normal")
+            except (OSError, ValueError):
+                pass
+        self._build_done(builds[0]["dir"], res)
+        self.show("build")
+
+    def _copy_specs(self):
+        if not self.raw_report:
+            return
+        m_name = self._macos_name(self.build_result.macos_version) if self.build_result else ""
+        text = linux_extras.format_hardware_summary(self.raw_report, self.build_result, m_name)
+        self.clipboard_clear()
+        self.clipboard_append(text)
+        self.status_var.set(tr("Hardware summary copied to clipboard."))
+
+    def _open_build_folder(self):
+        if not self.build_dir or not linux_extras.open_folder(self.build_dir):
+            messagebox.showinfo("1401", tr("Build the Mac setup first."), parent=self)
+
+    def _reboot_bios(self):
+        if not messagebox.askyesno(
+                tr("Reboot to BIOS"),
+                tr("Restart the PC directly into BIOS/UEFI setup now? Save all open work first."),
+                parent=self, icon="warning"):
+            return
+        try:
+            linux_extras.reboot_to_firmware()
+        except Exception as e:  # noqa: BLE001
+            messagebox.showerror("1401", trf("Could not reboot to BIOS: {}", e), parent=self)
+
+    def _preview_theme(self):
+        theme = self.oc_theme_var.get() or "NullMothDark"
+        if theme == "Builtin":
+            messagebox.showinfo("1401", tr("Builtin is OpenCore's classic text boot menu (no background image)."), parent=self)
+            return
+        png = opencore_theme.extract_background_png(theme)
+        if not png:
+            messagebox.showinfo("1401", tr("GoldenGate uses OpenCore's default OcBinaryData theme icons."), parent=self)
+            return
+        try:
+            import io as _io  # noqa: PLC0415
+            from PIL import Image, ImageTk  # noqa: PLC0415
+            im = Image.open(_io.BytesIO(png)).resize((800, 450), Image.Resampling.LANCZOS)
+            win = tk.Toplevel(self)
+            win.title(f"OpenCore Theme — {theme}")
+            win.configure(background=self._colors["bg"])
+            photo = ImageTk.PhotoImage(im)
+            lbl = ttk.Label(win, image=photo)
+            lbl.image = photo
+            lbl.pack(padx=12, pady=12)
+            ttk.Button(win, text=tr("Close"), command=win.destroy).pack(pady=(0, 12))
+        except Exception as e:  # noqa: BLE001
+            messagebox.showerror("1401", str(e), parent=self)
+
+    def _find_mounted_1401(self):
+        disk = self.disks_by_iid.get(self._selected_disk_iid) if self._selected_disk_iid else None
+        if disk:
+            for mp in disk.get("Mountpoints") or []:
+                if os.path.isfile(os.path.join(mp, "EFI", "OC", "config.plist")):
+                    return mp
+        for d in self.disks_by_iid.values():
+            for mp in d.get("Mountpoints") or []:
+                if os.path.isfile(os.path.join(mp, "EFI", "OC", "config.plist")):
+                    return mp
+        return filedialog.askdirectory(parent=self, title=tr("Select mounted 1401 USB stick folder")) or ""
+
+    def _read_stick_logs(self):
+        mp = self._find_mounted_1401()
+        if not mp:
+            return
+        data = linux_extras.read_stick_logs(mp)
+        self._active_log = self.stick_log
+        if not data["files"]:
+            self._append_log(trf("No opencore-*.txt or panic logs found in {}\n", mp))
+            return
+        self._append_log(trf("OK found {} log file(s) in {}\n", len(data["files"]), mp))
+        if data["highlights"]:
+            self._append_log(tr("Key lines:") + "\n" + "\n".join("  " + x for x in data["highlights"]) + "\n")
+        self._append_log(data["text"][-6000:] + "\n")
+
+    def _apply_theme_to_stick(self):
+        mp = self._find_mounted_1401()
+        if not mp:
+            return
+        theme = self.oc_theme_var.get() or "NullMothDark"
+        try:
+            t_val = int(self.picker_timeout_var.get())
+        except (TypeError, ValueError):
+            t_val = 10
+        quiet = self.var_quiet_boot.get()
+        try:
+            res = opencore_theme.apply_to_existing(
+                mp, theme=theme, timeout=t_val, quiet_boot=quiet,
+                backup_dir=os.path.join(self.data, "backups"))
+        except Exception as e:  # noqa: BLE001
+            messagebox.showerror("1401", str(e), parent=self)
+            return
+        self._active_log = self.stick_log
+        if res["ok"]:
+            self._append_log(trf("OK applied theme {} to {} (backup saved, ocvalidate passed)\n", theme, mp))
+            self.status_var.set(trf("Applied theme {} to stick.", theme))
+        else:
+            self._append_log(trf("WARN theme validation failed; original config.plist restored: {}\n",
+                                 res.get("validation") or ""))
+            messagebox.showerror("1401", tr("ocvalidate failed; original config.plist was restored."), parent=self)
 
     def _write_done(self, res):
         self.write_result = res

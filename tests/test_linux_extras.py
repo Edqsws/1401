@@ -1,0 +1,86 @@
+"""Unit tests for Linux edition quality-of-life helpers."""
+import json
+import plistlib
+import tempfile
+import unittest
+from pathlib import Path
+
+from p1401 import linux_extras, opencore_theme
+
+
+class LinuxExtrasTests(unittest.TestCase):
+    def test_release_check_detects_newer_tag(self):
+        newer = json.dumps({"tag_name": "v3.4.2-linux.5", "html_url": "https://example.com/r5", "name": "r5"}).encode()
+        hit = linux_extras.check_latest_release("3.4.2", 4, fetch=lambda _u: newer)
+        self.assertEqual(hit["tag"], "v3.4.2-linux.5")
+        same = json.dumps({"tag_name": "v3.4.2-linux.4", "html_url": "https://example.com/r4", "name": "r4"}).encode()
+        self.assertIsNone(linux_extras.check_latest_release("3.4.2", 4, fetch=lambda _u: same))
+
+    def test_format_eta_and_speed_meter(self):
+        self.assertEqual(linux_extras.format_eta(-1), "")
+        self.assertEqual(linux_extras.format_eta(42), "42s")
+        self.assertEqual(linux_extras.format_eta(125), "2m 05s")
+        m = linux_extras.SpeedMeter()
+        mb_s, eta = m.update(100, 1000)
+        self.assertGreaterEqual(mb_s, 0.0)
+        self.assertIsInstance(eta, int)
+
+    def test_list_and_load_saved_build(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            scans = Path(tmp) / "scans"
+            builds = Path(tmp) / "builds"
+            s1 = scans / "scan-20261229"
+            s1.mkdir(parents=True)
+            (s1 / "Report.json").write_text(json.dumps({"Motherboard": {"Name": "B450"}}), encoding="utf-8")
+            b1 = builds / "build-20261229"
+            oc = b1 / "EFI" / "OC"
+            oc.mkdir(parents=True)
+            (oc / "config.plist").write_bytes(plistlib.dumps({
+                "PlatformInfo": {"Generic": {"SystemProductName": "MacPro7,1"}},
+                "Kernel": {"Add": [{"BundlePath": "Lilu.kext", "Enabled": True}]},
+            }))
+            (b1 / ".machine-profile.json").write_text(json.dumps({"macos_version": "24.99.99"}), encoding="utf-8")
+            res, sd, rp = linux_extras.load_saved_build(str(b1), str(scans))
+            self.assertEqual(res.smbios, "MacPro7,1")
+            self.assertEqual(res.kexts, ["Lilu.kext"])
+            self.assertEqual(sd, str(s1))
+            self.assertEqual(rp, str(s1 / "Report.json"))
+
+    def test_read_stick_logs_extracts_highlights(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "opencore-2026-12-29-120000.txt"
+            p.write_text("00:000 INFO ok\n00:010 ERR failed to load kext\n00:020 PANIC here\n", encoding="utf-8")
+            out = linux_extras.read_stick_logs(tmp)
+            self.assertEqual(len(out["files"]), 1)
+            self.assertEqual(len(out["highlights"]), 2)
+
+    def test_hardware_summary_formats_markdown(self):
+        rep = {"Motherboard": {"Name": "B450 AORUS"}, "CPU": {"Processor Name": "Ryzen 5 5600X"},
+               "GPU": {"RTX 3060 Ti": {}}, "Sound": {"ALC897": {}}, "Network": {"RTL8111": {}}}
+        md = linux_extras.format_hardware_summary(rep)
+        self.assertIn("B450 AORUS", md)
+        self.assertIn("Ryzen 5 5600X", md)
+        self.assertIn("RTX 3060 Ti", md)
+
+    def test_quiet_boot_and_extract_background_png(self):
+        png = opencore_theme.extract_background_png("NullMothDark")
+        self.assertTrue(png and png.startswith(b"\x89PNG\r\n\x1a\n"))
+        with tempfile.TemporaryDirectory() as tmp:
+            oc = Path(tmp) / "EFI" / "OC"
+            oc.mkdir(parents=True)
+            cfg = oc / "config.plist"
+            cfg.write_bytes(plistlib.dumps({
+                "Misc": {"Boot": {"PickerMode": "Builtin", "Timeout": 5}},
+                "NVRAM": {"Add": {opencore_theme.APPLE_NV_GUID: {"boot-args": "-v keepsyms=1 nvfb=1"}}},
+            }))
+            res = opencore_theme.apply_to_existing(tmp, theme="Builtin", timeout=3, quiet_boot=True,
+                                                   backup_dir=str(Path(tmp) / "bak"), ocvalidate="")
+            self.assertTrue(res["ok"])
+            self.assertTrue(Path(res["backup"]).is_file())
+            updated = plistlib.loads(cfg.read_bytes())
+            self.assertEqual(updated["Misc"]["Boot"]["Timeout"], 3)
+            self.assertEqual(updated["NVRAM"]["Add"][opencore_theme.APPLE_NV_GUID]["boot-args"], "keepsyms=1 nvfb=1")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -529,4 +529,41 @@ RU = {
     "3. BIOS": "3. BIOS",
     "4. USB stick": "4. Флешка",
     "5. Done": "5. Готово",
+    "Load previous build": "Открыть прошлую сборку",
+    "Load previous scan": "Открыть прошлый скан",
+    "Copy specs": "Скопировать конфиг",
+    "Open folder": "Открыть папку",
+    "OpenCore theme:": "Тема OpenCore:",
+    "Preview": "Превью",
+    "Timeout (s):": "Таймаут (с):",
+    "Quiet boot (remove -v — enable only after macOS already boots stably)":
+        "Тихая загрузка (убрать -v — включать только если macOS уже стабильно загружается)",
+    "Reboot to BIOS": "Перезагрузить в BIOS",
+    "Keep downloaded macOS recovery cache for re-writing sticks":
+        "Сохранять скачанный кэш recovery macOS для повторной записи",
+    "Read stick logs": "Логи с флешки",
+    "Apply theme to stick": "Применить тему к флешке",
+    "Update: {}": "Обновление: {}",
+    "No previous scan found.": "Предыдущий скан не найден.",
+    "No previous build found.": "Предыдущая сборка не найдена.",
+    "Hardware summary copied to clipboard.": "Сводка о железе скопирована в буфер обмена.",
+    "Restart the PC directly into BIOS/UEFI setup now? Save all open work first.":
+        "Перезагрузить ПК сразу в настройки BIOS/UEFI? Сначала сохраните все открытые файлы.",
+    "Could not reboot to BIOS: {}": "Не удалось перезагрузить в BIOS: {}",
+    "Builtin is OpenCore's classic text boot menu (no background image).":
+        "Builtin — классическое текстовое меню загрузки OpenCore (без фоновой картинки).",
+    "GoldenGate uses OpenCore's default OcBinaryData theme icons.":
+        "GoldenGate использует стандартные иконки темы OpenCore из OcBinaryData.",
+    "Select mounted 1401 USB stick folder": "Выберите примонтированную папку USB-флешки 1401",
+    "No opencore-*.txt or panic logs found in {}\n":
+        "Файлы opencore-*.txt и логи panic в {} не найдены\n",
+    "OK found {} log file(s) in {}\n": "OK найдено логов: {} в {}\n",
+    "Key lines:": "Ключевые строки:",
+    "OK applied theme {} to {} (backup saved, ocvalidate passed)\n":
+        "OK тема {} применена к {} (бэкап сохранён, ocvalidate пройден)\n",
+    "Applied theme {} to stick.": "Тема {} применена к флешке.",
+    "WARN theme validation failed; original config.plist restored: {}\n":
+        "ВНИМАНИЕ проверка не пройдена; исходный config.plist восстановлен: {}\n",
+    "ocvalidate failed; original config.plist was restored.":
+        "Проверка ocvalidate не пройдена; исходный config.plist восстановлен.",
 }
