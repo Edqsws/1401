@@ -1303,6 +1303,11 @@ def build(report_path, acpi_dir, out_dir, policy=None, echo=False, download=True
                 for r in restored:
                     h.notices.append(f"{r['file']} was not the verified OpenCore release's ({r['found']}); written back from the verified zip.")
                 res.policy_changes += restored
+                try:
+                    from . import opencore_theme  # noqa: PLC0415
+                    res.policy_changes += opencore_theme.apply(out_dir, h.notices)
+                except Exception as e:  # noqa: BLE001 - cosmetic theme never stops a build
+                    h.notices.append(f"NullMothDark OpenCanopy theme skipped ({type(e).__name__}: {e}).")
                 res.validation = validate_mod.validate(out_dir)
                 if not res.validation.get("ok"):
                     ocv = res.validation.get("ocvalidate") or {}
