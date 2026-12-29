@@ -26,8 +26,18 @@ cat > "$APPDIR/AppRun" <<'EOF'
 #!/bin/sh
 set -eu
 APPDIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-ROOT="$APPDIR/usr/share/1401"
-export PYTHONPATH="$ROOT${PYTHONPATH:+:$PYTHONPATH}"
+SRC="$APPDIR/usr/share/1401"
+RUNTIME="${XDG_CACHE_HOME:-$HOME/.cache}/1401/appimage-runtime"
+# Stage outside the AppImage FUSE mount so root (pkexec) can read linux_root_helper.py and p1401/.
+STAMP_FILE="$RUNTIME/.stamp"
+SRC_ID="${APPIMAGE:-$SRC}:$(stat -c %Y "$APPIMAGE" 2>/dev/null || echo 0)"
+if [ ! -f "$STAMP_FILE" ] || [ "$(cat "$STAMP_FILE" 2>/dev/null || true)" != "$SRC_ID" ]; then
+  rm -rf "$RUNTIME"
+  mkdir -p "$RUNTIME"
+  cp -a "$SRC"/. "$RUNTIME/"
+  printf '%s' "$SRC_ID" > "$STAMP_FILE"
+fi
+export PYTHONPATH="$RUNTIME${PYTHONPATH:+:$PYTHONPATH}"
 exec python3 -m p1401.linux_app "$@"
 EOF
 chmod +x "$APPDIR/AppRun"

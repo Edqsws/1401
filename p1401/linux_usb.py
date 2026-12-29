@@ -233,17 +233,38 @@ def eligible(disk, allow_large=False):
     return not why, why
 
 
+def _staged_helper():
+    """Return a root-readable helper path. AppImage FUSE mounts (/tmp/.mount_*) block root without allow_other."""
+    if not HELPER.startswith("/tmp/.mount_"):
+        return HELPER
+    base = os.environ.get("XDG_CACHE_HOME") or os.path.join(os.path.expanduser("~"), ".cache")
+    stage = os.path.join(base, "1401", "appimage-helper")
+    dst_helper = os.path.join(stage, "linux_root_helper.py")
+    os.makedirs(stage, exist_ok=True)
+    dst_pkg = os.path.join(stage, "p1401")
+    if os.path.isdir(dst_pkg):
+        shutil.rmtree(dst_pkg)
+    shutil.copytree(HERE, dst_pkg, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    shutil.copy2(HELPER, dst_helper)
+    try:
+        os.chmod(dst_helper, 0o755)
+    except OSError:
+        pass
+    return dst_helper
+
+
 def _helper_prefix():
     """Command prefix for the root helper.  Already root: run it directly.  Otherwise ask pkexec; without pkexec,
     sudo is kept only as a terminal fallback (it cannot prompt without a tty)."""
+    helper = _staged_helper()
     if os.geteuid() == 0:
-        return [sys.executable, HELPER]
+        return [sys.executable, helper]
     pk = shutil.which("pkexec")
     if pk:
-        return [pk, sys.executable, HELPER]
+        return [pk, sys.executable, helper]
     sudo = shutil.which("sudo")
     if sudo:
-        return [sudo, sys.executable, HELPER]
+        return [sudo, sys.executable, helper]
     raise UsbError("pkexec (PolicyKit) is missing, so 1401 cannot ask for the administrator password needed to read "
                    "ACPI tables or format the stick. Install polkit or run 1401 as root.")
 
