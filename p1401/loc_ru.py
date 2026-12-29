@@ -594,4 +594,28 @@ RU = {
     "Saved backups": "Сохранённые бэкапы",
     "No backups saved yet.": "Бэкапов пока нет.",
     "Open backups folder": "Открыть папку бэкапов",
+    "Installer options": "Параметры установщика",
+    "Offline full macOS installer (InstallAssistant.pkg, ~17–19 GB, 32+ GB stick)":
+        "Офлайн полный установщик macOS (InstallAssistant.pkg, ~17–19 ГБ, флешка 32+ ГБ)",
+    "Installs macOS directly from the stick without downloading 18 GB inside Recovery.":
+        "Ставит macOS прямо с флешки без скачивания 18 ГБ внутри Recovery.",
+    "Choose .pkg…": "Выбрать .pkg…",
+    "Choose InstallAssistant.pkg": "Выберите InstallAssistant.pkg",
+    "Offline full installer needs a 32 GB+ USB stick.":
+        "Для офлайн полного установщика нужна USB-флешка от 32 ГБ.",
+    "Offline full installer (NMINSTALL) is included! In Recovery > Utilities > Terminal run:":
+        "Офлайн полный установщик (NMINSTALL) записан на флешку! В Recovery > Утилиты > Терминал выполните:",
+    "1. Restart and open your board's boot menu (the key is in your BIOS steps), then choose the stick.\n\n"
+    "2. In the 1401 boot menu choose \"Install macOS\" and follow Apple's installer. The screen can stay still "
+    "for up to two minutes while macOS is read from the stick: do not restart.\n\n"
+    "3. When macOS is running, open the NullMoth folder on the stick and run install-all.command (or 1401.app) "
+    "to install the NVIDIA driver, copy EFI to the internal disk, and optionally enable quiet boot.":
+        "1. Перезагрузите ПК и откройте меню загрузки платы (клавиша указана в шагах для BIOS), затем выберите флешку.\n\n"
+        "2. В меню загрузки 1401 выберите \"Install macOS\" и следуйте установщику Apple. Экран может оставаться "
+        "неподвижным до двух минут, пока macOS читается с флешки: не перезагружайте ПК.\n\n"
+        "3. Когда macOS запустится, откройте папку NullMoth на флешке и запустите install-all.command (или 1401.app), "
+        "чтобы установить драйвер NVIDIA, скопировать EFI на внутренний диск и при желании включить тихую загрузку.",
+    "verifying InstallAssistant.pkg": "проверка InstallAssistant.pkg",
+    "downloading the full macOS installer from Apple": "загрузка полного установщика macOS с серверов Apple",
+    "copying InstallAssistant.pkg to NMINSTALL": "копирование InstallAssistant.pkg на раздел NMINSTALL",
 }

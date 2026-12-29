@@ -4,7 +4,7 @@
 set -eu
 
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-VER=${1:-"3.4.2-linux.6"}
+VER=${1:-"3.4.2-linux.10"}
 OUT=${2:-"$HERE/dist/1401-linux_${VER}_all.deb"}
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
@@ -44,11 +44,13 @@ Version: $VER
 Section: utils
 Priority: optional
 Architecture: all
-Depends: python3, python3-tk, python3-pil, parted, dosfstools, util-linux, policykit-1
+Depends: python3, python3-tk, python3-pil, exfatprogs, parted, dosfstools, util-linux, policykit-1
+Recommends: python3-gi, gir1.2-gtk-4.0, gir1.2-adw-1
 Maintainer: Edqsws <https://github.com/Edqsws/1401>
-Description: Install macOS on your PC from Linux (native Tkinter port of 1401)
- Native Linux edition of 1401 with English/Russian UI, built-in NullMothDark
- OpenCanopy theme, boot-log autofix, and osrecovery.apple.com HTTP 403 fix.
+Description: Install macOS on your PC from Linux (GTK4/libadwaita & Tkinter port of 1401)
+ Native Linux edition of 1401 with modern GTK4/libadwaita UI (Tkinter fallback),
+ English/Russian UI, offline full macOS installer, one-click post-install helper,
+ built-in NullMothDark OpenCanopy theme, boot-log autofix, and HTTP 403 fix.
 EOF
 
 dpkg-deb --build --root-owner-group "$PKG" "$OUT"

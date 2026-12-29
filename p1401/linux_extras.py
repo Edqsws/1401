@@ -10,7 +10,7 @@ import types
 import urllib.request
 
 RELEASES_API = "https://api.github.com/repos/Edqsws/1401/releases/latest"
-LOCAL_RELEASE_BUILD = 9  # v3.4.2-linux.9
+LOCAL_RELEASE_BUILD = 10  # v3.4.2-linux.10
 
 
 def list_scans(scans_dir):
@@ -168,7 +168,8 @@ def read_stick_logs(mountpoint, max_chars=24000):
     key_re = re.compile(r"(panic|ABORT|ERR|FAIL|ASSERT|HALT|EXITBS|EB\.|cannot be (loaded|found)|Invalid|Corrupt)", re.I)
     for path in logs[:3]:
         try:
-            content = open(path, encoding="utf-8", errors="replace").read()
+            with open(path, encoding="utf-8", errors="replace") as fh:
+                content = fh.read()
         except OSError:
             continue
         chunks.append(f"=== {os.path.basename(path)} ===\n{content[-max_chars // 2:]}")

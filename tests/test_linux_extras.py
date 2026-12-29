@@ -1,11 +1,14 @@
 """Unit tests for Linux edition quality-of-life helpers."""
 import json
+import os
 import plistlib
+import stat
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
-from p1401 import linux_extras, opencore_theme
+from p1401 import fullinstaller, linux_extras, linux_usb, linux_writer, opencore_theme
 
 
 class LinuxExtrasTests(unittest.TestCase):
@@ -113,6 +116,43 @@ class LinuxExtrasTests(unittest.TestCase):
             data = opencore_theme.build_custom_background(str(img), str(out_icns), size=(320, 180))
             self.assertTrue(data.startswith(b"icns"))
             self.assertTrue(out_icns.is_file())
+
+    def test_copy_install_all_is_executable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ok = linux_writer._copy_install_all(tmp, log=lambda *_a: None)
+            self.assertTrue(ok)
+            dst = Path(tmp) / "NullMoth" / "install-all.command"
+            self.assertTrue(dst.is_file())
+            self.assertTrue(os.stat(dst).st_mode & stat.S_IXUSR)
+
+    def test_prepare_full_installer_reuses_completed_cache(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp) / "full-macos-15"
+            dest.mkdir()
+            pkg = dest / fullinstaller.PACKAGE_NAME
+            pkg.write_bytes(b"xar!testpayload")
+            prod = {"title": "macOS Sequoia", "version": "15.4", "build": "24E248", "size": 15}
+            (dest / ".1401-full-installer.json").write_text(
+                json.dumps({"major": 15, "size": 15, "product": prod}), encoding="utf-8"
+            )
+            with mock.patch.object(fullinstaller, "latest", side_effect=AssertionError("should reuse cache")), \
+                 mock.patch.object(fullinstaller, "fetch", side_effect=AssertionError("should reuse cache")):
+                got_pkg, got_prod = linux_writer.prepare_full_installer(24, tmp, log=lambda *_a: None)
+            self.assertEqual(got_pkg, str(pkg))
+            self.assertEqual(got_prod["version"], "15.4")
+
+    def test_format_mount_full_mode_passes_data_mountpoint(self):
+        disk = {"Device": "/dev/sdz", "BusType": "USB"}
+        seen = {}
+
+        def fake_helper(args, timeout=600):
+            seen["args"] = args
+            return {"mountpoint": "/tmp/m1", "data_mountpoint": "/tmp/m2"}
+
+        with mock.patch.object(linux_usb, "run_helper", side_effect=fake_helper):
+            res = linux_usb.format_mount(disk, "/tmp/m1", allow_large=True, data_mountpoint="/tmp/m2")
+        self.assertEqual(res, ("/tmp/m1", "/tmp/m2"))
+        self.assertEqual(seen["args"][6:], ["1", "1", "/tmp/m2"])
 
 
 if __name__ == "__main__":

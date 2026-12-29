@@ -317,17 +317,23 @@ def scan_to(out_dir, timeout=900):
     return res
 
 
-def format_mount(disk, mountpoint, allow_large=False):
-    """Erase, partition, format and mount the chosen USB stick (root helper). Returns the mount path."""
+def format_mount(disk, mountpoint, allow_large=False, data_mountpoint=None):
+    """Erase, partition, format and mount the chosen USB stick (root helper). Returns mount path (or tuple in full mode)."""
     dev = disk.get("Device") or ""
     if not dev.startswith("/dev/"):
         raise UsbError(f"refusing a disk without a /dev path: {dev!r}")
     if not disk.get("BusType") == "USB":
         raise UsbError(f"refusing {dev}: not a USB disk")
     mountpoint = os.path.abspath(mountpoint)
-    res = run_helper(["format-mount", dev, mountpoint, str(os.getuid()), str(os.getgid()), LABEL,
-                      "1" if allow_large else "0"], timeout=600)
-    return res.get("mountpoint") or mountpoint
+    args = ["format-mount", dev, mountpoint, str(os.getuid()), str(os.getgid()), LABEL,
+            "1" if allow_large else "0"]
+    if data_mountpoint:
+        args += ["1", os.path.abspath(data_mountpoint)]
+    res = run_helper(args, timeout=600)
+    mp1 = res.get("mountpoint") or mountpoint
+    if data_mountpoint:
+        return mp1, res.get("data_mountpoint") or os.path.abspath(data_mountpoint)
+    return mp1
 
 
 def unmount(mountpoint):

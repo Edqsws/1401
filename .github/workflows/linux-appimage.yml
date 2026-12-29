@@ -20,7 +20,7 @@ jobs:
       - name: Install build deps
         run: |
           sudo apt-get update
-          sudo apt-get install -y python3-tk python3-pil libfuse2 file
+          sudo apt-get install -y python3-tk python3-pil python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 exfatprogs libfuse2 file
 
       - name: Run Linux unit tests
         run: |
@@ -41,7 +41,7 @@ jobs:
       - name: Build Debian/Ubuntu .deb package
         run: |
           VER="${GITHUB_REF_NAME#v}"
-          ./tools/build-deb.sh "${VER:-3.4.2-linux.7}" dist/1401-linux_all.deb
+          ./tools/build-deb.sh "${VER:-3.4.2-linux.10}" dist/1401-linux_all.deb
 
       - name: Upload workflow artifacts
         uses: actions/upload-artifact@v4

@@ -149,40 +149,56 @@ def _unmount_disk(device, name):
 def _format_mount(args):
     device, mountpoint, uid, gid, label = args[0], os.path.abspath(args[1]), int(args[2]), int(args[3]), args[4]
     allow_large = len(args) > 5 and str(args[5]).strip().lower() in ("1", "true", "yes")
+    full_mode = len(args) > 6 and str(args[6]).strip().lower() in ("1", "true", "yes")
+    data_mountpoint = os.path.abspath(args[7]) if (full_mode and len(args) > 7 and args[7]) else ""
     if os.geteuid() != 0:
         raise HelperError("formatting a USB disk needs root")
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,11}", label):
         label = linux_usb.LABEL
     name, size = validate_target(device, allow_large=allow_large)
+    if full_mode:
+        from . import fullinstaller  # noqa: PLC0415
+        fullinstaller.check_stick(size)
+        if not shutil.which("mkfs.exfat"):
+            raise HelperError("mkfs.exfat is missing; install exfatprogs to create an offline full-installer stick")
     _unmount_disk(device, name)
     # Wipe the start of the disk so old MBR/GPT signatures and filesystem superblocks cannot confuse firmware or
     # the kernel's partition re-read.  4 MiB is enough for every partition table and FAT/NTFS boot area.
     _run(["dd", "if=/dev/zero", f"of={device}", "bs=1M", "count=4", "conv=fsync", "status=none"], timeout=120)
     _run(["wipefs", "-a", "-f", device], timeout=60, check=False)
     subprocess.run(["blockdev", "--rereadpt", device], capture_output=True, timeout=30)
-    # Same layout as 1401's Windows writer: MBR, one active FAT32 partition of min(size - 64 MiB, 16 GiB), the
-    # remainder left unallocated.  A 16 GiB cap keeps the volume valid for every firmware and macOS version.
-    part_bytes = min(size - 64 * (1 << 20), linux_usb.PART_CAP)
-    part_mib = max(64, part_bytes // (1 << 20))
-    end = f"{1 + part_mib}MiB"
-    _run(["parted", "-s", device, "mklabel", "msdos",
-          "mkpart", "primary", "fat32", "1MiB", end,
-          "set", "1", "boot", "on"], timeout=120)
+    if full_mode:
+        # Dual-partition layout matching Windows 1401 fullinstaller.py:
+        #   part 1: 2 GiB active FAT32 (1401) for OpenCore, recovery, NullMoth/
+        #   part 2: remaining space exFAT (NMINSTALL) for InstallAssistant.pkg (17-19 GB)
+        _run(["parted", "-s", device, "mklabel", "msdos",
+              "mkpart", "primary", "fat32", "1MiB", "2049MiB",
+              "set", "1", "boot", "on",
+              "mkpart", "primary", "ntfs", "2049MiB", "100%"], timeout=120)
+    else:
+        # Same layout as 1401's Windows writer: MBR, one active FAT32 partition of min(size - 64 MiB, 16 GiB), the
+        # remainder left unallocated.  A 16 GiB cap keeps the volume valid for every firmware and macOS version.
+        part_bytes = min(size - 64 * (1 << 20), linux_usb.PART_CAP)
+        part_mib = max(64, part_bytes // (1 << 20))
+        end = f"{1 + part_mib}MiB"
+        _run(["parted", "-s", device, "mklabel", "msdos",
+              "mkpart", "primary", "fat32", "1MiB", end,
+              "set", "1", "boot", "on"], timeout=120)
     subprocess.run(["partprobe", device], capture_output=True, timeout=60)
     subprocess.run(["blockdev", "--rereadpt", device], capture_output=True, timeout=30)
     if shutil.which("udevadm"):
         subprocess.run(["udevadm", "settle", "--timeout=10"], capture_output=True, timeout=20)
-    part = ""
+    want_parts = 2 if full_mode else 1
+    parts = []
     for _ in range(80):
         parts = _partition_nodes(device, name)
-        if parts:
-            part = parts[0]
-            if os.path.exists(part):
-                break
+        if len(parts) >= want_parts and all(os.path.exists(p) for p in parts[:want_parts]):
+            break
         time.sleep(0.25)
-    if not part or not os.path.exists(part):
-        raise HelperError(f"the stick was erased but its new partition did not appear ({device}1). "
+    if len(parts) < want_parts or not all(os.path.exists(p) for p in parts[:want_parts]):
+        raise HelperError(f"the stick was erased but its new partition(s) did not appear ({device}). "
                           "Unplug the stick, plug it into another USB port and write again.")
+    part = parts[0]
     _run(["mkfs.vfat", "-F", "32", "-n", label, part], timeout=300)
     os.makedirs(mountpoint, mode=0o755, exist_ok=True)
     if os.path.ismount(mountpoint):
@@ -190,8 +206,23 @@ def _format_mount(args):
     _run(["mount", "-t", "vfat", "-o", f"uid={uid},gid={gid},umask=0022,utf8,flush", part, mountpoint], timeout=120)
     if not os.path.ismount(mountpoint):
         raise HelperError(f"the stick was formatted but did not mount at {mountpoint}")
-    return {"ok": True, "device": device, "partition": part, "mountpoint": mountpoint, "label": label,
-            "size": size}
+    out = {"ok": True, "device": device, "partition": part, "mountpoint": mountpoint, "label": label, "size": size}
+    if full_mode:
+        part2 = parts[1]
+        try:
+            _run(["mkfs.exfat", "-L", "NMINSTALL", part2], timeout=300)
+            os.makedirs(data_mountpoint, mode=0o755, exist_ok=True)
+            if os.path.ismount(data_mountpoint):
+                raise HelperError(f"data mount point is already in use: {data_mountpoint}")
+            _run(["mount", "-t", "exfat", "-o", f"uid={uid},gid={gid},umask=0022", part2, data_mountpoint], timeout=120)
+            if not os.path.ismount(data_mountpoint):
+                raise HelperError(f"the exFAT data partition did not mount at {data_mountpoint}")
+        except Exception:
+            subprocess.run(["umount", mountpoint], capture_output=True, timeout=60)
+            raise
+        out["data_partition"] = part2
+        out["data_mountpoint"] = data_mountpoint
+    return out
 
 
 def _unmount(args):

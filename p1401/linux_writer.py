@@ -19,7 +19,7 @@ import shutil
 import tempfile
 import time
 
-from . import apple, legacy, linux_usb, machine_handoff, nullmoth, usbwriter, validate
+from . import apple, fullinstaller, legacy, linux_usb, machine_handoff, nullmoth, usbwriter, validate
 from .linux_usb import UsbError
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -226,8 +226,82 @@ def _copy_mac_app(mount_root, log=print):
     return copied
 
 
+INSTALL_ALL_SCRIPT = os.path.join(HERE, "install-all.command")
+
+
+def _copy_install_all(mount_root, log=print):
+    """Place NullMoth/install-all.command on the stick so macOS post-install runs in one click."""
+    if not os.path.isfile(INSTALL_ALL_SCRIPT):
+        return False
+    folder = os.path.join(mount_root, "NullMoth")
+    os.makedirs(folder, exist_ok=True)
+    dst = os.path.join(folder, "install-all.command")
+    shutil.copyfile(INSTALL_ALL_SCRIPT, dst + ".part")
+    try:
+        os.chmod(dst + ".part", 0o755)
+    except OSError:
+        pass
+    os.replace(dst + ".part", dst)
+    log("OK copied NullMoth/install-all.command (one-click macOS post-install helper)")
+    return True
+
+
+def _full_cache_meta(folder):
+    return os.path.join(folder, ".1401-full-installer.json")
+
+
+def prepare_full_installer(darwin, cache_root, log=print, progress=None, pkg_path=None):
+    """Return (pkg_path, product_dict) for the offline full macOS installer (InstallAssistant.pkg).
+
+    Reuses a supplied or previously verified complete package instead of re-downloading ~17-19 GB.
+    """
+    major = {24: 15, 25: 26}.get(int(darwin), int(darwin))
+    if major not in fullinstaller.CATALOG_URLS:
+        raise UsbError(f"offline full installer is available for macOS 15 and 26 only (got macOS {major})")
+    if pkg_path:
+        if not os.path.isfile(pkg_path):
+            raise UsbError(f"InstallAssistant.pkg not found: {pkg_path}")
+        log(f"STEP verifying local full installer package {os.path.basename(pkg_path)}")
+        fullinstaller.verify_xar(pkg_path, progress=(lambda d, t: progress(d, t, "verifying InstallAssistant.pkg")) if progress else None)
+        log("OK local InstallAssistant.pkg verified")
+        return pkg_path, {"title": f"macOS {major}", "version": str(major)}
+
+    dest_dir = os.path.join(cache_root or tempfile.gettempdir(), f"full-macos-{major}")
+    cached_pkg = os.path.join(dest_dir, fullinstaller.PACKAGE_NAME)
+    meta_file = _full_cache_meta(dest_dir)
+    if os.path.isfile(cached_pkg) and os.path.isfile(meta_file):
+        try:
+            with open(meta_file, encoding="utf-8") as fh:
+                meta = json.load(fh)
+            if meta.get("major") == major and os.path.getsize(cached_pkg) == int(meta.get("size") or 0):
+                log(f"OK reusing completed InstallAssistant.pkg from {dest_dir}")
+                return cached_pkg, meta.get("product") or {"title": f"macOS {major}", "version": str(major)}
+        except (OSError, ValueError):
+            pass
+
+    log(f"STEP asking Apple catalog for the full macOS {major} installer")
+    product = fullinstaller.latest(major)
+    log(f"OK {product.get('title')} {product.get('version')} ({product.get('build')}) — "
+        f"{product['size'] / (1 << 30):.1f} GiB")
+
+    def dl_progress(done, total):
+        if progress:
+            progress(done, total, "downloading the full macOS installer from Apple")
+
+    log("STEP downloading InstallAssistant.pkg to the PC (resumable; the stick is still untouched)")
+    pkg = fullinstaller.fetch(product, dest_dir, progress=dl_progress)
+    try:
+        with open(meta_file, "w", encoding="utf-8") as fh:
+            json.dump({"major": major, "size": os.path.getsize(pkg), "product": product}, fh)
+    except OSError:
+        pass
+    log(f"OK verified full installer saved at {pkg}")
+    return pkg, product
+
+
 def write_stick(disk, build_dir, report_path, recovery_info, cache_dir, *, progress=None, log=print,
-                arm_apps=False, allow_large=False, recovery_dir=None, cache_root=None, keep_cache=False):
+                arm_apps=False, allow_large=False, recovery_dir=None, cache_root=None, keep_cache=False,
+                full_pkg=None, full_product=None):
     """Write the currently built EFI and macOS recovery image to `disk`.  Returns a result dict."""
     ok, why = linux_usb.eligible(disk, allow_large)
     if not ok:
@@ -267,14 +341,31 @@ def write_stick(disk, build_dir, report_path, recovery_info, cache_dir, *, progr
     if not ok:
         raise UsbError("refusing: " + "; ".join(why))
 
+    if full_pkg:
+        try:
+            fullinstaller.check_stick(int(current.get("Size") or 0))
+            if not shutil.which("mkfs.exfat"):
+                raise UsbError("mkfs.exfat is missing; install exfatprogs to write an offline full-installer stick.")
+        except fullinstaller.FullInstallerError as e:
+            raise UsbError(str(e)) from None
+
     stick_name = f"{current.get('FriendlyName') or 'USB stick'} ({current.get('Device')}, {current.get('Size', 0) / (1 << 30):.1f} GiB)"
     mountpoint = os.path.join(tempfile.gettempdir(), f"1401-stick-{os.getuid()}-{os.getpid()}")
+    data_mountpoint = (mountpoint + "-data") if full_pkg else None
     log(f"STEP erasing and writing {stick_name}")
     mounted = False
+    data_mounted = False
     try:
-        linux_usb.format_mount(current, mountpoint, allow_large=allow_large)
-        mounted = True
-        log(f"OK formatted and mounted the stick at {mountpoint}")
+        if full_pkg:
+            mountpoint, data_mountpoint = linux_usb.format_mount(
+                current, mountpoint, allow_large=allow_large, data_mountpoint=data_mountpoint)
+            mounted = True
+            data_mounted = True
+            log(f"OK formatted dual-partition stick: {mountpoint} (FAT32 2 GiB) + {data_mountpoint} (exFAT NMINSTALL)")
+        else:
+            linux_usb.format_mount(current, mountpoint, allow_large=allow_large)
+            mounted = True
+            log(f"OK formatted and mounted the stick at {mountpoint}")
         opt_in = machine_handoff.opt_in(arm_apps=arm_apps)
         log("STEP copying EFI, recovery image and drivers to the stick")
         res = usbwriter._write_payload(mountpoint, build_dir, recovery_info, progress, profile,
@@ -283,6 +374,15 @@ def write_stick(disk, build_dir, report_path, recovery_info, cache_dir, *, progr
             progress(0, 0, "copying 1401 Mac companion app to the stick")
         log("STEP copying 1401 Mac companion app to the stick")
         _copy_mac_app(mountpoint, log=log)
+        _copy_install_all(mountpoint, log=log)
+        if full_pkg and data_mountpoint:
+            log(f"STEP copying InstallAssistant.pkg to {fullinstaller.LABEL} partition and verifying SHA-256")
+            def pkg_prog(done, total):
+                if progress:
+                    progress(done, total, "copying InstallAssistant.pkg to NMINSTALL")
+            fullinstaller.place(data_mountpoint, full_pkg, full_product or {"title": "macOS", "version": ""},
+                                progress=pkg_prog)
+            log(f"OK full macOS installer placed on {fullinstaller.LABEL} (verified readback SHA-256)")
         if progress:
             progress(0, 0, "flushing writes to the stick (this can take a minute)")
         log("STEP flushing writes to the stick (this can take a minute)")
@@ -292,6 +392,12 @@ def write_stick(disk, build_dir, report_path, recovery_info, cache_dir, *, progr
             pass
         log("OK every file was read back from the stick and matched the build")
     finally:
+        if data_mounted and data_mountpoint:
+            try:
+                linux_usb.unmount(data_mountpoint)
+                log(f"OK unmounted {fullinstaller.LABEL} partition")
+            except Exception as e:  # noqa: BLE001
+                log(f"WARN could not unmount {fullinstaller.LABEL} cleanly: {e}")
         if mounted:
             try:
                 if progress:
@@ -306,4 +412,4 @@ def write_stick(disk, build_dir, report_path, recovery_info, cache_dir, *, progr
     elif cache_dir and keep_cache:
         log(f"OK kept recovery cache at {cache_dir}")
     return {"root": mountpoint, "stick": stick_name, "device": current.get("Device"), "nullmoth": res.get("nullmoth"),
-            "copied_mac_app": True}
+            "copied_mac_app": True, "full_installer": bool(full_pkg)}

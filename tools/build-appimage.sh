@@ -38,6 +38,10 @@ if [ ! -f "$STAMP_FILE" ] || [ "$(cat "$STAMP_FILE" 2>/dev/null || true)" != "$S
   printf '%s' "$SRC_ID" > "$STAMP_FILE"
 fi
 export PYTHONPATH="$RUNTIME${PYTHONPATH:+:$PYTHONPATH}"
+# Prefer native GTK4 + libadwaita UI; fall back to Tkinter (or force with A1401_UI=tk).
+if [ "${A1401_UI:-auto}" != "tk" ] && python3 -c 'import gi; gi.require_version("Gtk","4.0"); gi.require_version("Adw","1"); from gi.repository import Gtk, Adw' 2>/dev/null; then
+  exec python3 -m p1401.linux_gtk "$@"
+fi
 exec python3 -m p1401.linux_app "$@"
 EOF
 chmod +x "$APPDIR/AppRun"

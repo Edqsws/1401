@@ -71,6 +71,12 @@ class RussianLocalization(unittest.TestCase):
         missing = sorted(k for k in keys if k not in RU)
         self.assertEqual(missing, [], "missing Russian GUI strings: %r" % missing[:5])
 
+    def test_every_gtk_gui_key_has_russian(self):
+        keys = _tr_literal_keys(ROOT / "p1401" / "linux_gtk.py")
+        self.assertGreater(len(keys), 80)
+        missing = sorted(k for k in keys if k not in RU)
+        self.assertEqual(missing, [], "missing Russian GTK4 GUI strings: %r" % missing[:5])
+
     def test_boot_keys_keep_the_key_letters(self):
         loc.set_language("ru")
         for key in ("Del", "F2", "F10", "F11", "F12", "Esc"):
