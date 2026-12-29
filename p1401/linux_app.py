@@ -688,6 +688,8 @@ class Linux1401App(tk.Tk):
         self._hw_row(card, 5, tr("Storage"), "Storage")
         self._hw_row(card, 6, "BIOS", "BIOS")
         card.columnconfigure(1, weight=1)
+        self.compat_bar = ttk.Frame(card, style="Card.TFrame")
+        self.compat_bar.grid(row=7, column=0, columnspan=2, sticky="w", pady=(8, 0))
 
         log_wrap, self.check_log = self._log_box(parent, height=8)
         self._append_log_to(self.check_log, tr("Nothing is sent anywhere. Press Check this PC to start.\n"))
@@ -808,6 +810,25 @@ class Linux1401App(tk.Tk):
         if bios.get("Above 4G Decoding"):
             bios_bits.append("Above 4G " + str(bios["Above 4G Decoding"]))
         self.hw_vars["BIOS"].set(" · ".join(bios_bits) or tr("Unknown"))
+        self._render_compat_badges(rep)
+
+    def _render_compat_badges(self, rep):
+        if not hasattr(self, "compat_bar"):
+            return
+        for child in self.compat_bar.winfo_children():
+            child.destroy()
+        data = linux_extras.assess_hardware(rep)
+        score = data["score"]
+        s_color = "#2dd4bf" if score >= 80 else ("#fbbf24" if score >= 55 else "#f87171")
+        tk.Label(self.compat_bar, text=trf("Readiness: {}%", score),
+                 background=self._colors["surface_alt"], foreground=s_color,
+                 font=("DejaVu Sans", 9, "bold"), padx=8, pady=3).pack(side="left", padx=(0, 8))
+        palette = {"ok": "#2dd4bf", "warn": "#fbbf24", "bad": "#f87171"}
+        for key, status, detail in data["items"]:
+            color = palette.get(status, "#8b98a5")
+            tk.Label(self.compat_bar, text=f"● {key}: {detail}",
+                     background=self._colors["surface_alt"], foreground=color,
+                     font=("DejaVu Sans", 8, "bold"), padx=7, pady=3).pack(side="left", padx=(0, 5))
 
     # ------------------------------------------------------------------ page 2: build
     def _page_build(self, parent):

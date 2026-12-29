@@ -581,4 +581,5 @@ RU = {
     "Copying EFI to internal ESP…": "Копирование EFI на внутренний ESP…",
     "OK copied EFI/OC to {} (backup: {})\n": "OK скопирован EFI/OC на {} (бэкап: {})\n",
     "Copied EFI/OC to {}.": "EFI/OC скопирован на {}.",
+    "Readiness: {}%": "Готовность: {}%",
 }

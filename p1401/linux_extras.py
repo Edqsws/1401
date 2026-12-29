@@ -10,7 +10,7 @@ import types
 import urllib.request
 
 RELEASES_API = "https://api.github.com/repos/Edqsws/1401/releases/latest"
-LOCAL_RELEASE_BUILD = 6  # v3.4.2-linux.6
+LOCAL_RELEASE_BUILD = 7  # v3.4.2-linux.7
 
 
 def list_scans(scans_dir):
@@ -200,6 +200,91 @@ def format_hardware_summary(report, build_result=None, macos_name=""):
     if build_result:
         lines.append(f"- **EFI:** {macos_name or build_result.macos_version} · SMBIOS `{build_result.smbios}` · {len(build_result.kexts)} kexts")
     return "\n".join(lines)
+
+
+def assess_hardware(report):
+    """Score hardware readiness for macOS: {'score': int 0..100, 'items': [(key, status, detail)]}."""
+    rep = report or {}
+    bios = rep.get("BIOS") or {}
+    cpu = rep.get("CPU") or {}
+    gpus = rep.get("GPU") or {}
+    sound = rep.get("Sound") or {}
+    nets = rep.get("Network") or {}
+    storage = rep.get("Storage Controllers") or rep.get("Storage") or {}
+    items = []
+    score = 100
+
+    fw = str(bios.get("Firmware Type") or "").upper()
+    if fw == "UEFI":
+        items.append(("UEFI", "ok", "UEFI"))
+    elif fw:
+        items.append(("UEFI", "bad", fw))
+        score -= 30
+    else:
+        items.append(("UEFI", "warn", "?"))
+        score -= 10
+
+    sb = str(bios.get("Secure Boot") or "").lower()
+    if sb in ("disabled", "off", "false", "0"):
+        items.append(("Secure Boot", "ok", "Off"))
+    elif sb in ("enabled", "on", "true", "1"):
+        items.append(("Secure Boot", "bad", "On"))
+        score -= 20
+    else:
+        items.append(("Secure Boot", "warn", "?"))
+        score -= 5
+
+    a4g = str(bios.get("Above 4G Decoding") or "").lower()
+    if a4g in ("enabled", "on", "true", "1"):
+        items.append(("Above 4G", "ok", "On"))
+    elif a4g in ("disabled", "off", "false", "0"):
+        items.append(("Above 4G", "warn", "Off"))
+        score -= 10
+
+    cpu_name = str(cpu.get("Processor Name") or "")
+    simd = str(cpu.get("SIMD Features") or "")
+    if cpu_name:
+        if "AVX2" in simd or any(k in cpu_name for k in ("Ryzen", "Core", "Xeon")):
+            items.append(("CPU", "ok", "Supported"))
+        else:
+            items.append(("CPU", "warn", "Check"))
+            score -= 10
+
+    gpu_names = " ".join(gpus.keys()).upper()
+    if any(k in gpu_names for k in ("RX ", "RADEON", "AMD")):
+        items.append(("GPU", "ok", "AMD"))
+    elif any(k in gpu_names for k in ("RTX ", "GTX 16", "NVIDIA", "GEFORCE")):
+        items.append(("GPU", "warn", "NVIDIA (NullMoth)"))
+        score -= 5
+    elif "INTEL" in gpu_names:
+        items.append(("GPU", "ok", "Intel"))
+    elif gpu_names:
+        items.append(("GPU", "warn", "Unknown"))
+        score -= 15
+    else:
+        items.append(("GPU", "bad", "None"))
+        score -= 25
+
+    if nets:
+        items.append(("Network", "ok", f"{len(nets)}"))
+    else:
+        items.append(("Network", "warn", "0"))
+        score -= 10
+
+    if sound:
+        items.append(("Audio", "ok", f"{len(sound)}"))
+    else:
+        items.append(("Audio", "warn", "0"))
+        score -= 5
+
+    st_names = " ".join(storage.keys()).upper()
+    if "VMD" in st_names or "RAID" in st_names:
+        items.append(("Storage", "warn", "RAID/VMD"))
+        score -= 15
+    elif storage:
+        items.append(("Storage", "ok", "AHCI/NVMe"))
+
+    return {"score": max(0, min(100, score)), "items": items}
 
 
 def open_folder(path):

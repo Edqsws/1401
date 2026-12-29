@@ -81,6 +81,22 @@ class LinuxExtrasTests(unittest.TestCase):
             self.assertEqual(updated["Misc"]["Boot"]["Timeout"], 3)
             self.assertEqual(updated["NVRAM"]["Add"][opencore_theme.APPLE_NV_GUID]["boot-args"], "keepsyms=1 nvfb=1")
 
+    def test_assess_hardware_scores_and_badges(self):
+        rep = {
+            "BIOS": {"Firmware Type": "UEFI", "Secure Boot": "Disabled", "Above 4G Decoding": "Enabled"},
+            "CPU": {"Processor Name": "AMD Ryzen 5 5600X", "SIMD Features": "SSE, AVX2"},
+            "GPU": {"NVIDIA RTX 3060 Ti": {}},
+            "Sound": {"Realtek ALC897": {}},
+            "Network": {"Realtek RTL8111": {}},
+            "Storage Controllers": {"AMD FCH SATA AHCI": {}},
+        }
+        out = linux_extras.assess_hardware(rep)
+        self.assertGreaterEqual(out["score"], 90)
+        self.assertTrue(any(k == "UEFI" and s == "ok" for k, s, _ in out["items"]))
+        self.assertTrue(any(k == "GPU" and s == "warn" for k, s, _ in out["items"]))
+        bad = {"BIOS": {"Firmware Type": "Legacy", "Secure Boot": "Enabled"}, "GPU": {}}
+        self.assertLess(linux_extras.assess_hardware(bad)["score"], 50)
+
 
 if __name__ == "__main__":
     unittest.main()
