@@ -97,6 +97,23 @@ class LinuxExtrasTests(unittest.TestCase):
         bad = {"BIOS": {"Firmware Type": "Legacy", "Secure Boot": "Enabled"}, "GPU": {}}
         self.assertLess(linux_extras.assess_hardware(bad)["score"], 50)
 
+    def test_list_backups_and_custom_wallpaper(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bak = Path(tmp) / "backups"
+            bak.mkdir()
+            (bak / "config.plist.bak").write_bytes(b"plist")
+            esp = Path(tmp) / "esp-backups" / "EFI-backup-1"
+            esp.mkdir(parents=True)
+            items = linux_extras.list_backups(tmp)
+            self.assertEqual(len(items), 2)
+            from PIL import Image
+            img = Path(tmp) / "wp.png"
+            Image.new("RGB", (640, 480), (20, 80, 90)).save(img)
+            out_icns = Path(tmp) / "Background.icns"
+            data = opencore_theme.build_custom_background(str(img), str(out_icns), size=(320, 180))
+            self.assertTrue(data.startswith(b"icns"))
+            self.assertTrue(out_icns.is_file())
+
 
 if __name__ == "__main__":
     unittest.main()

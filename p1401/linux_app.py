@@ -21,7 +21,7 @@ import webbrowser
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
-from . import efi_export, engine, guide, legacy, linux_extras, linux_usb, linux_writer, loc, opencore_theme, validate
+from . import apple_reach, efi_export, engine, guide, legacy, linux_extras, linux_usb, linux_writer, loc, opencore_theme, validate
 from .linux_usb import GiB, UsbError
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -452,6 +452,8 @@ class Linux1401App(tk.Tk):
                     self.status_var.set(str(payload))
                 elif kind == "update":
                     self._show_update_banner(payload)
+                elif kind == "apple_reach":
+                    self._show_apple_reach(payload)
                 elif kind == "progress":
                     pct, text = payload
                     if pct < 0 or pct >= 100:
@@ -678,8 +680,13 @@ class Linux1401App(tk.Tk):
                   justify="left").pack(anchor="w", pady=(0, 6))
 
         card = self._card(parent, padding=(16, 12), pady=(0, 8))
-        ttk.Label(card, text=tr("This PC"), style="CardBold.TLabel").grid(
-            row=0, column=0, columnspan=2, sticky="w", pady=(0, 6))
+        hdr = ttk.Frame(card, style="Card.TFrame")
+        hdr.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 6))
+        ttk.Label(hdr, text=tr("This PC"), style="CardBold.TLabel").pack(side="left")
+        self.copy_specs_btn = ttk.Button(hdr, text=tr("Copy specs"), command=self._copy_specs, state="disabled")
+        self.copy_specs_btn.pack(side="right")
+        if linux_extras.list_scans(self.scans_dir):
+            ttk.Button(hdr, text=tr("Load previous scan"), command=self._load_latest_scan).pack(side="right", padx=(0, 6))
         self.hw_vars = {}
         self._hw_row(card, 1, tr("Board"), "Motherboard")
         self._hw_row(card, 2, tr("Processor"), "Processor")
@@ -691,17 +698,13 @@ class Linux1401App(tk.Tk):
         self.compat_bar = ttk.Frame(card, style="Card.TFrame")
         self.compat_bar.grid(row=7, column=0, columnspan=2, sticky="w", pady=(8, 0))
 
-        log_wrap, self.check_log = self._log_box(parent, height=8)
+        log_wrap, self.check_log = self._log_box(parent, height=7)
         self._append_log_to(self.check_log, tr("Nothing is sent anywhere. Press Check this PC to start.\n"))
 
         row = ttk.Frame(parent)
         row.pack(fill="x", pady=(4, 0))
         back = ttk.Button(row, text=tr("< Back"), command=lambda: self.show("intro"))
         back.pack(side="left")
-        self.copy_specs_btn = ttk.Button(row, text=tr("Copy specs"), command=self._copy_specs, state="disabled")
-        self.copy_specs_btn.pack(side="left", padx=(8, 0))
-        if linux_extras.list_scans(self.scans_dir):
-            ttk.Button(row, text=tr("Load previous scan"), command=self._load_latest_scan).pack(side="left", padx=(8, 0))
         self.check_continue = ttk.Button(row, text=tr("Continue to Build  >"), style="Accent.TButton",
                                          command=lambda: self.show("build"), state="disabled")
         self.check_continue.pack(side="right")
@@ -866,7 +869,8 @@ class Linux1401App(tk.Tk):
         self.oc_theme_combo = ttk.Combobox(theme_row, textvariable=self.oc_theme_var, state="readonly",
                                            width=16, values=list(opencore_theme.THEMES))
         self.oc_theme_combo.pack(side="left")
-        ttk.Button(theme_row, text=tr("Preview"), command=self._preview_theme).pack(side="left", padx=(8, 18))
+        ttk.Button(theme_row, text=tr("Preview"), command=self._preview_theme).pack(side="left", padx=(8, 6))
+        ttk.Button(theme_row, text=tr("Custom bg…"), command=self._choose_custom_bg).pack(side="left", padx=(0, 14))
         ttk.Label(theme_row, text=tr("Timeout (s):"), style="Card.TLabel").pack(side="left", padx=(0, 6))
         self.picker_timeout_var = tk.StringVar(value="10")
         ttk.Combobox(theme_row, textvariable=self.picker_timeout_var, state="readonly",
@@ -876,20 +880,22 @@ class Linux1401App(tk.Tk):
                         variable=self.var_quiet_boot, style="Card.TCheckbutton").grid(
             row=6, column=0, columnspan=3, sticky="w", pady=(4, 0))
 
+        summary_row = ttk.Frame(parent)
+        summary_row.pack(fill="x", pady=(0, 4))
         self.build_summary_var = tk.StringVar(value=tr("No build yet. Choose a macOS version and press Build."))
-        ttk.Label(parent, textvariable=self.build_summary_var, wraplength=860, justify="left").pack(anchor="w", pady=(0, 4))
+        ttk.Label(summary_row, textvariable=self.build_summary_var, wraplength=600, justify="left").pack(side="left", fill="x", expand=True)
+        self.open_build_btn = ttk.Button(summary_row, text=tr("Open folder"), state="disabled", command=self._open_build_folder)
+        self.open_build_btn.pack(side="right")
+        self.save_efi_button = ttk.Button(summary_row, text=tr("Save EFI as zip…"), state="disabled", command=self._save_efi_zip)
+        self.save_efi_button.pack(side="right", padx=(0, 6))
 
-        log_wrap, self.build_log = self._log_box(parent, height=14)
+        log_wrap, self.build_log = self._log_box(parent, height=13)
         self._append_log_to(self.build_log, tr("The build downloads OpenCore and kexts once into ~/.cache/1401, "
                                                "then creates the EFI in ~/.local/share/1401/builds/.\n"))
 
         row = ttk.Frame(parent)
         row.pack(fill="x", pady=(4, 0))
         ttk.Button(row, text=tr("< Back"), command=lambda: self.show("check")).pack(side="left")
-        self.save_efi_button = ttk.Button(row, text=tr("Save EFI as zip…"), state="disabled", command=self._save_efi_zip)
-        self.save_efi_button.pack(side="left", padx=(8, 0))
-        self.open_build_btn = ttk.Button(row, text=tr("Open folder"), state="disabled", command=self._open_build_folder)
-        self.open_build_btn.pack(side="left", padx=(8, 0))
         self.build_continue = ttk.Button(row, text=tr("Continue to BIOS steps  >"), style="Accent.TButton",
                                          state="disabled", command=self._go_guide)
         self.build_continue.pack(side="right")
@@ -1107,6 +1113,9 @@ class Linux1401App(tk.Tk):
         self.var_allow_large = tk.BooleanVar(value=False)
         ttk.Checkbutton(top, text=tr("Allow a USB drive larger than 256 GiB (confirm it is not a backup drive)"),
                         variable=self.var_allow_large, command=self._refresh_disks).pack(side="left", padx=(12, 0))
+        self.apple_reach_lbl = tk.Label(top, text="", background=self._colors["bg"],
+                                        foreground=self._colors["muted"], font=("DejaVu Sans", 9, "bold"))
+        self.apple_reach_lbl.pack(side="right")
 
         recovery_row = ttk.Frame(parent)
         recovery_row.pack(fill="x", pady=(8, 0))
@@ -1144,16 +1153,20 @@ class Linux1401App(tk.Tk):
         ttk.Label(parent, textvariable=self.disk_detail, style="Sub.TLabel",
                   wraplength=920, justify="left").pack(anchor="w", pady=(0, 4))
 
-        log_wrap, self.stick_log = self._log_box(parent, height=11)
+        tools_card = self._card(parent, padding=(12, 8), pady=(2, 4))
+        ttk.Label(tools_card, text=tr("Tools:"), style="CardSub.TLabel").pack(side="left", padx=(0, 8))
+        ttk.Button(tools_card, text=tr("Read stick logs"), command=self._read_stick_logs).pack(side="left", padx=(0, 6))
+        ttk.Button(tools_card, text=tr("Fix from stick logs"), command=self._rebuild_from_stick_logs).pack(side="left", padx=(0, 6))
+        ttk.Button(tools_card, text=tr("Apply theme to stick"), command=self._apply_theme_to_stick).pack(side="left", padx=(0, 6))
+        ttk.Button(tools_card, text=tr("Copy EFI to ESP…"), command=self._copy_efi_to_esp).pack(side="left", padx=(0, 6))
+        ttk.Button(tools_card, text=tr("Backups…"), command=self._open_backups).pack(side="left")
+
+        log_wrap, self.stick_log = self._log_box(parent, height=9)
         self._append_log_to(self.stick_log, tr("Nothing on the stick is changed until you press Erase and create and "
                                                "confirm the warning.\n"))
         row = ttk.Frame(parent)
         row.pack(fill="x", pady=(4, 0))
         ttk.Button(row, text=tr("< Back"), command=lambda: self.show("guide")).pack(side="left")
-        ttk.Button(row, text=tr("Read stick logs"), command=self._read_stick_logs).pack(side="left", padx=(8, 0))
-        ttk.Button(row, text=tr("Fix from stick logs"), command=self._rebuild_from_stick_logs).pack(side="left", padx=(8, 0))
-        ttk.Button(row, text=tr("Apply theme to stick"), command=self._apply_theme_to_stick).pack(side="left", padx=(8, 0))
-        ttk.Button(row, text=tr("Copy EFI to ESP…"), command=self._copy_efi_to_esp).pack(side="left", padx=(8, 0))
         self.erase_button = ttk.Button(row, text=tr("Erase and create"), style="Danger.TButton",
                                        state="disabled", command=self._do_write)
         self.erase_button.pack(side="right")
@@ -1169,6 +1182,65 @@ class Linux1401App(tk.Tk):
     def _go_stick(self):
         self.show("stick")
         self._refresh_disks()
+        self._check_apple_reach()
+
+    def _check_apple_reach(self):
+        if not self.build_result or not hasattr(self, "apple_reach_lbl"):
+            return
+        try:
+            darwin = linux_writer.darwin_major(self.build_result.macos_version)
+        except Exception:  # noqa: BLE001
+            return
+        self.apple_reach_lbl.configure(text="● " + tr("Checking Apple…"), foreground=self._colors["muted"])
+
+        def worker():
+            res = apple_reach.check(darwin)
+            self.q.put(("apple_reach", res))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _show_apple_reach(self, res):
+        if not hasattr(self, "apple_reach_lbl"):
+            return
+        state = (res or {}).get("state")
+        if state == "ok":
+            self.apple_reach_lbl.configure(text="● " + tr("Apple reachable"), foreground="#2dd4bf")
+        else:
+            self.apple_reach_lbl.configure(text="● " + tr("Apple slow/blocked"), foreground="#fbbf24")
+
+    def _choose_custom_bg(self):
+        path = filedialog.askopenfilename(
+            parent=self, title=tr("Choose OpenCore background image"),
+            filetypes=[(tr("Images"), "*.png *.jpg *.jpeg *.webp"), (tr("All files"), "*.*")])
+        if not path:
+            return
+        try:
+            opencore_theme.build_custom_background(path, opencore_theme.custom_bg_path())
+            self.oc_theme_var.set("NullMothDark")
+            self.status_var.set(tr("Custom OpenCore background saved."))
+            self._preview_theme()
+        except Exception as e:  # noqa: BLE001
+            messagebox.showerror("1401", str(e), parent=self)
+
+    def _open_backups(self):
+        items = linux_extras.list_backups(self.data)
+        win = tk.Toplevel(self)
+        win.title(tr("Saved backups"))
+        win.configure(background=self._colors["bg"])
+        win.transient(self)
+        card = self._card(win, padding=(16, 12), pady=12)
+        if not items:
+            ttk.Label(card, text=tr("No backups saved yet."), style="Card.TLabel").pack(anchor="w", pady=(0, 8))
+        else:
+            lb = tk.Listbox(card, width=64, height=10, background=self._colors["log_bg"],
+                            foreground=self._colors["text"], selectbackground="#0d9488",
+                            borderwidth=0, highlightthickness=0, font=("DejaVu Sans Mono", 9))
+            lb.pack(fill="both", expand=True, pady=(0, 8))
+            for it in items:
+                lb.insert("end", f"[{it['kind']}] {it['name']}")
+            ttk.Button(card, text=tr("Open backups folder"),
+                       command=lambda: linux_extras.open_folder(os.path.join(self.data, "backups"))).pack(side="left")
+        ttk.Button(card, text=tr("Close"), command=win.destroy).pack(side="right")
 
     def _selected_disk_device(self):
         sel = self.disk_tree.selection() if hasattr(self, "disk_tree") else ()

@@ -10,7 +10,7 @@ import types
 import urllib.request
 
 RELEASES_API = "https://api.github.com/repos/Edqsws/1401/releases/latest"
-LOCAL_RELEASE_BUILD = 8  # v3.4.2-linux.8
+LOCAL_RELEASE_BUILD = 9  # v3.4.2-linux.9
 
 
 def list_scans(scans_dir):
@@ -285,6 +285,21 @@ def assess_hardware(report):
         items.append(("Storage", "ok", "AHCI/NVMe"))
 
     return {"score": max(0, min(100, score)), "items": items}
+
+
+def list_backups(data_dir):
+    """List saved config.plist and EFI/ backups under ~/.local/share/1401/{backups,esp-backups}."""
+    out = []
+    for sub, kind in (("backups", "config.plist"), ("esp-backups", "EFI/")):
+        folder = os.path.join(data_dir, sub)
+        if not os.path.isdir(folder):
+            continue
+        for name in sorted(os.listdir(folder), reverse=True):
+            path = os.path.join(folder, name)
+            if os.path.exists(path):
+                out.append({"name": name, "path": path, "kind": kind, "mtime": os.path.getmtime(path)})
+    out.sort(key=lambda x: x["mtime"], reverse=True)
+    return out
 
 
 def open_folder(path):

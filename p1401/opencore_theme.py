@@ -71,6 +71,9 @@ def _apply_oc_dir(oc_dir, notices=None, theme="NullMothDark", timeout=None, quie
                     shutil.copy2(src, os.path.join(dst_dir, name))
             for name in THEME_FILES:
                 shutil.copy2(os.path.join(THEME_DIR, name), os.path.join(dst_dir, name))
+            custom_bg = custom_bg_path()
+            if os.path.isfile(custom_bg):
+                shutil.copy2(custom_bg, os.path.join(dst_dir, "Background.icns"))
             boot["PickerMode"] = "External"
             boot["PickerVariant"] = PICKER_VARIANT
             boot["PickerAttributes"] = 17
@@ -147,12 +150,39 @@ def apply_to_existing(stick_root, theme="NullMothDark", timeout=10, quiet_boot=F
     return {"ok": ok, "changes": changes, "backup": backup_path, "validation": output}
 
 
+def build_custom_background(image_path, out_icns=None, size=(1920, 1080)):
+    """Convert any PNG/JPG wallpaper into an OpenCanopy Background.icns (center-cropped 1920x1080)."""
+    from PIL import Image, ImageOps  # noqa: PLC0415
+    im = ImageOps.fit(Image.open(image_path).convert("RGBA"), size, Image.Resampling.LANCZOS)
+    buf = io.BytesIO()
+    im.save(buf, format="PNG", optimize=True)
+    png = buf.getvalue()
+    c1 = b"ic07" + struct.pack(">I", 8 + len(png)) + png
+    c2 = b"ic13" + struct.pack(">I", 8 + len(png)) + png
+    icns_bytes = b"icns" + struct.pack(">I", 8 + len(c1) + len(c2)) + c1 + c2
+    if out_icns:
+        os.makedirs(os.path.dirname(out_icns), exist_ok=True)
+        with open(out_icns, "wb") as fh:
+            fh.write(icns_bytes)
+    return icns_bytes
+
+
+def custom_bg_path():
+    base = os.environ.get("XDG_DATA_HOME") or os.path.join(os.path.expanduser("~"), ".local", "share")
+    return os.path.join(base, "1401", "custom-theme", "Background.icns")
+
+
 def extract_background_png(theme="NullMothDark"):
     """Return PNG bytes of the theme's background image (for GUI preview), or None."""
-    icns = os.path.join(THEME_DIR, "Background.icns")
+    custom = custom_bg_path()
+    if theme == "NullMothDark" and os.path.isfile(custom):
+        icns = custom
+    else:
+        icns = os.path.join(THEME_DIR, "Background.icns")
     if theme != "NullMothDark" or not os.path.isfile(icns):
         return None
-    data = open(icns, "rb").read()
+    with open(icns, "rb") as fh:
+        data = fh.read()
     off = 8
     while off + 8 <= len(data):
         tag, sz = struct.unpack(">4sI", data[off:off + 8])
