@@ -191,6 +191,17 @@ def normalize(report):
                 del report[section][name]
                 notes.append(f"{section}: {name!r} (bus {props.get('Bus Type')}) has no Device ID in this report - "
                              "USB audio needs no kext; macOS drives it natively")
+    # Linux sysfs reports root-scope ACPI devices too (\\HPET, \\GSA1, \\AOD_), while the engine's
+    # validator accepts only _SB paths. System Devices' ACPI Path is not used to build the EFI, so drop
+    # just that field where the validator would refuse the whole report; the device itself is kept.
+    system_devices = report.get("System Devices")
+    if isinstance(system_devices, dict):
+        for name, props in system_devices.items():
+            acpi_path = props.get("ACPI Path") if isinstance(props, dict) else None
+            if isinstance(acpi_path, str) and not re.fullmatch(r"[\\]?_SB(\.[A-Z0-9_]+)+", acpi_path):
+                del props["ACPI Path"]
+                notes.append(f"System Devices: {name!r} has root-scope ACPI path {acpi_path!r} (Linux sysfs); "
+                             "kept the device, omitted the path the validator refuses")
     return report, notes
 
 

@@ -10,6 +10,7 @@ an OpenCore setup for it and writes a macOS install stick. It is free and open s
 - Problems: [troubleshooting](docs/TROUBLESHOOTING.md)
 - How it works: [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md)
 - NVIDIA driver for macOS: [nvidia-macos-driver](https://github.com/nullmoth/nvidia-macos-driver)
+- Linux edition (community fork, English/Russian UI): [README-LINUX.md](README-LINUX.md) — run `./1401-linux`
 
 1401 has been tested end to end on a small number of PCs, so expect problems on others. If it doesn't work on yours,
 the [OpenCore Install Guide](https://dortania.github.io/OpenCore-Install-Guide/) covers setting OpenCore up by hand.

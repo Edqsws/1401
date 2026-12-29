@@ -263,8 +263,9 @@ def bios_settings(report, config, disabled_devices=None):
     return s
 
 
-def build_guide(report, config, bitlocker=None, macos="", disabled_devices=None):
-    """-> [Step]. bitlocker: 'On' | 'Off' | None (unknown - then the step is kept)."""
+def build_guide(report, config, bitlocker=None, macos="", disabled_devices=None, linux=False):
+    """-> [Step]. bitlocker: 'On' | 'Off' | None (unknown - then the step is kept).
+    linux=True swaps the Windows-only actions (BitLocker pause, reboot into firmware from the app) for Linux advice."""
     mb = report.get("Motherboard") or {}
     if not mb.get("Name") or not report.get("CPU"):
         raise GuideError("the scan has no motherboard or CPU - scan again before building a guide")
@@ -280,31 +281,61 @@ def build_guide(report, config, bitlocker=None, macos="", disabled_devices=None)
     steps.append(before)
 
     if bitlocker != "Off":
-        steps.append(Step(loc.t("BitLocker (Windows drive encryption)"), [
-            (loc.t("BitLocker is ON on this PC. ") if bitlocker == "On" else
-             loc.t("The app couldn't tell whether BitLocker is on. If it is: ")) +
-            loc.t("save your recovery key first (Settings -> Privacy & security -> Device encryption, or aka.ms/myrecoverykey). ") +
-            loc.t("Then the app pauses BitLocker for your next restarts. Changing Secure Boot with BitLocker running makes Windows ") +
-            loc.t("ask for that key."),
-        ], blocker=True))
+        if linux:
+            bitlocker_body = (
+                (loc.t("BitLocker is ON on this PC. ") if bitlocker == "On" else
+                 loc.t("The app couldn't tell whether BitLocker is on. If you also use Windows on this PC and BitLocker is on: ")) +
+                loc.t("save your recovery key first (Settings -> Privacy & security -> Device encryption, or aka.ms/myrecoverykey). ") +
+                loc.t("Changing Secure Boot or firmware settings with BitLocker running makes Windows ask for that key on its "
+                      "next start. 1401 on Linux does not pause or change BitLocker."))
+        else:
+            bitlocker_body = (
+                (loc.t("BitLocker is ON on this PC. ") if bitlocker == "On" else
+                 loc.t("The app couldn't tell whether BitLocker is on. If it is: ")) +
+                loc.t("save your recovery key first (Settings -> Privacy & security -> Device encryption, or aka.ms/myrecoverykey). ") +
+                loc.t("Then the app pauses BitLocker for your next restarts. Changing Secure Boot with BitLocker running makes Windows ") +
+                loc.t("ask for that key."))
+        steps.append(Step(loc.t("BitLocker (Windows drive encryption)"), [bitlocker_body], blocker=True))
 
     if bios.get("Firmware Type") and bios.get("Firmware Type") != "UEFI":
-        steps.append(Step(loc.t("Windows is installed in Legacy (BIOS) mode"), [
-            loc.t("macOS needs CSM off, and a Legacy-mode Windows stops booting once CSM is off."),
-            loc.t("Convert Windows to UEFI first, using Microsoft's built-in MBR2GPT tool: in an administrator terminal, run ") +
-            "`mbr2gpt /validate /allowFullOS`, then `mbr2gpt /convert /allowFullOS`. " + loc.t("Only after that, turn CSM off."),
-            loc.t("Back up before converting."),
-        ], blocker=True))
+        if linux:
+            legacy_body = [
+                loc.t("macOS needs UEFI, so CSM/Legacy boot has to be turned off."),
+                loc.t("If Linux or Windows on this PC boots in Legacy mode, it may stop booting once CSM is off. Back up first, "
+                     "and check that your bootloader can start in UEFI mode (Windows needs Microsoft's MBR2GPT conversion)."),
+                loc.t("If you are unsure, use another disk for macOS instead of changing this install."),
+            ]
+        else:
+            legacy_body = [
+                loc.t("macOS needs CSM off, and a Legacy-mode Windows stops booting once CSM is off."),
+                loc.t("Convert Windows to UEFI first, using Microsoft's built-in MBR2GPT tool: in an administrator terminal, run ") +
+                "`mbr2gpt /validate /allowFullOS`, then `mbr2gpt /convert /allowFullOS`. " + loc.t("Only after that, turn CSM off."),
+                loc.t("Back up before converting."),
+            ]
+        steps.append(Step(loc.t("The firmware is in Legacy (BIOS) mode") if linux else
+                          loc.t("Windows is installed in Legacy (BIOS) mode"), legacy_body, blocker=True))
 
     trap = _storage_trap(report)
     if trap:
-        steps.append(Step(loc.t("Your drive controller is in RAID mode"), [
-            loc.f("The scan found {}. macOS can't see drives in RAID/RST/VMD mode, so it has to change to "
-                 "AHCI, and Windows won't boot after that change unless you prepare it first:", ", ".join(trap)),
-            loc.t("1. In an administrator terminal, run `bcdedit /set {current} safeboot minimal`, then restart into the BIOS."),
-            loc.t("2. Set SATA Mode to AHCI (or turn Intel VMD off), save, and let Windows start. It starts in Safe Mode."),
-            loc.t("3. In Safe Mode, run `bcdedit /deletevalue {current} safeboot` and restart. Windows now boots normally on AHCI."),
-        ], blocker=True))
+        if linux:
+            raid_body = [
+                loc.f("The scan found {}. macOS can't see drives in RAID/RST/VMD mode, so the controller has to change to "
+                     "AHCI.", ", ".join(trap)),
+                loc.t("If Windows also uses this disk: in an administrator terminal run `bcdedit /set {current} safeboot minimal`, "
+                     "set SATA Mode to AHCI (or turn Intel VMD off), let Windows start in Safe Mode, then run "
+                     "`bcdedit /deletevalue {current} safeboot` and restart."),
+                loc.t("If Linux uses this disk: changing the controller can make Linux fail to find its root disk. Make sure the "
+                     "ahci/vmd modules are in initramfs and be ready to switch the BIOS setting back if it does not boot."),
+            ]
+        else:
+            raid_body = [
+                loc.f("The scan found {}. macOS can't see drives in RAID/RST/VMD mode, so it has to change to "
+                     "AHCI, and Windows won't boot after that change unless you prepare it first:", ", ".join(trap)),
+                loc.t("1. In an administrator terminal, run `bcdedit /set {current} safeboot minimal`, then restart into the BIOS."),
+                loc.t("2. Set SATA Mode to AHCI (or turn Intel VMD off), save, and let Windows start. It starts in Safe Mode."),
+                loc.t("3. In Safe Mode, run `bcdedit /deletevalue {current} safeboot` and restart. Windows now boots normally on AHCI."),
+            ]
+        steps.append(Step(loc.t("Your drive controller is in RAID mode"), raid_body, blocker=True))
 
     steps.append(Step(loc.t("Make the macOS stick"), [
         loc.t("The app does this part. Use a USB stick of 4 GB or larger; everything on it is erased."),
@@ -316,36 +347,61 @@ def build_guide(report, config, bitlocker=None, macos="", disabled_devices=None)
     # They can't see this page while they're in the BIOS, so have them photograph it first.
     open_bios = [loc.t("Before you restart, take a photo of this page with your phone. You can't see it while you're in "
                  "the BIOS.")]
-    open_bios.append(loc.t("Click **Restart into BIOS setup** in the app. Windows restarts straight into your BIOS setup.")
-                     if bios.get("Firmware Type", "UEFI") == "UEFI" else
-                     loc.t("Restart and press the setup key as soon as the PC powers on."))
-    open_bios.append(loc.f("If that doesn't work: restart and press [[{}]] repeatedly right after power-on.", k[0]) if k else
-                     loc.t("If that doesn't work: restart and press the setup key for your PC (usually Del, F2, F10 or F1; "
+    if linux:
+        open_bios.append(loc.t("Restart the PC and open the firmware setup with the setup key below. On Linux you can also "
+                              "run `systemctl reboot --firmware-setup` in a terminal."))
+    else:
+        open_bios.append(loc.t("Click **Restart into BIOS setup** in the app. Windows restarts straight into your BIOS setup.")
+                         if bios.get("Firmware Type", "UEFI") == "UEFI" else
+                         loc.t("Restart and press the setup key as soon as the PC powers on."))
+    open_bios.append(loc.f("Restart and press [[{}]] repeatedly right after power-on to open the setup.", k[0]) if k else
+                     loc.t("Restart and press the setup key for your PC (usually Del, F2, F10 or F1; "
                      "your manual names it)."))
     open_bios.append(loc.t("These settings follow the scanned hardware and generated EFI. Menu names and vendor-family boot keys "
                      "are suggestions; check the manual for the exact model and board revision. No firmware changes are automated."))
-    open_bios.append(loc.t("Change the settings below, then Save & Exit (on most boards [[F10]]). Let Windows start once "
+    open_bios.append(loc.t("Change the settings below, then Save & Exit (on most boards [[F10]]). Let your existing system "
+                     "start once to check it still boots.") if linux else
+                     loc.t("Change the settings below, then Save & Exit (on most boards [[F10]]). Let Windows start once "
                      "to check it still boots."))
     steps.append(Step(loc.t("Change these BIOS settings, then Save & Exit"), open_bios,
                       settings=bios_settings(report, config, disabled_devices)))
 
-    steps.append(Step(loc.t("Start from the stick"), [
-        loc.t("Leave the stick plugged in. Click **Restart now and pick the USB stick (Use a device)** in the app. Windows "
-             "restarts into its blue startup menu: choose Use a device, then your USB stick."),
-        loc.f("Or restart and press [[{}]] repeatedly as the PC starts, to open its boot menu, then pick the USB stick "
-             "marked UEFI.", k[1]) if k else
-        loc.t("Or restart and press your PC's boot-menu key (often F12, F11, F9 or Esc), then pick the USB stick marked UEFI."),
-        loc.t("A boot menu appears. Pick the macOS installer (the entry ending in '(dmg)')."),
-    ]))
+    if linux:
+        start_bullets = [
+            loc.t("Leave the stick plugged in. Restart the PC and press your boot-menu key (often F12, F11, F9 or Esc), "
+                 "then pick the USB stick marked UEFI."),
+        ]
+        if k:
+            start_bullets = [
+                loc.f("Leave the stick plugged in. Restart the PC and press [[{}]] repeatedly as it powers on to open the "
+                     "firmware boot menu.", k[1]),
+                loc.f("If that key does not open the boot menu, try the setup key [[{}]] and pick the USB stick from the "
+                     "boot order.", k[0]),
+            ]
+    else:
+        start_bullets = [
+            loc.t("Leave the stick plugged in. Click **Restart now and pick the USB stick (Use a device)** in the app. Windows "
+                 "restarts into its blue startup menu: choose Use a device, then your USB stick."),
+            loc.f("Or restart and press [[{}]] repeatedly as the PC starts, to open its boot menu, then pick the USB stick "
+                 "marked UEFI.", k[1]) if k else
+            loc.t("Or restart and press your PC's boot-menu key (often F12, F11, F9 or Esc), then pick the USB stick marked UEFI."),
+        ]
+    start_bullets.append(loc.t("A boot menu appears. Pick the macOS installer (the entry ending in '(dmg)')."))
+    steps.append(Step(loc.t("Start from the stick"), start_bullets))
     from . import legacy  # noqa: PLC0415
     older = legacy.target(str(macos).split(".")[0]) if macos else None
     # the releases before 10.13 cannot read APFS: their disk is Mac OS Extended, and Disk Utility has no device view
     hfs = older is not None and older < 17
     steps.append(Step(loc.t("Install macOS"), [
-        loc.t("Open Disk Utility. Select the whole DISK you chose for macOS (not Windows' disk). Erase it as 'Macintosh HD', "
-              "format Mac OS Extended (Journaled), scheme GUID Partition Table.") if hfs else
-        loc.t("Open Disk Utility -> View -> Show All Devices. Select the whole DISK you chose for macOS (not Windows' disk). "
-             "Erase it as 'Macintosh HD', format APFS, scheme GUID Partition Map."),
+        (loc.t("Open Disk Utility. Select the whole DISK you chose for macOS (not your Linux or Windows disk). Erase it as "
+               "'Macintosh HD', format Mac OS Extended (Journaled), scheme GUID Partition Table.") if linux else
+         loc.t("Open Disk Utility. Select the whole DISK you chose for macOS (not Windows' disk). Erase it as 'Macintosh HD', "
+               "format Mac OS Extended (Journaled), scheme GUID Partition Table."))
+        if hfs else
+        (loc.t("Open Disk Utility -> View -> Show All Devices. Select the whole DISK you chose for macOS (not your Linux or "
+               "Windows disk). Erase it as 'Macintosh HD', format APFS, scheme GUID Partition Map.") if linux else
+         loc.t("Open Disk Utility -> View -> Show All Devices. Select the whole DISK you chose for macOS (not Windows' disk). "
+               "Erase it as 'Macintosh HD', format APFS, scheme GUID Partition Map.")),
         loc.t("Quit Disk Utility, choose Reinstall macOS, and pick 'Macintosh HD'."),
         loc.t("The PC restarts several times. Each time, start from the stick again and pick 'macOS Installer' until it "
              "becomes 'Macintosh HD'."),
@@ -505,7 +561,7 @@ def render_html(report, steps, macos="", mark=None, prerequisites=False):
         with open(os.path.join(HERE, "moth-mark.jpg"), "rb") as fh:
             mark = fh.read()
     css, js = assets()
-    return ('<!doctype html>\n<html lang="' + ("zh-CN" if loc.language() == "zh" else "en") + '"\n<head>\n<meta charset="utf-8">\n'
+    return ('<!doctype html>\n<html lang="' + ({"zh": "zh-CN", "ru": "ru"}.get(loc.language(), "en")) + '"\n<head>\n<meta charset="utf-8">\n'
             '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
             f'<meta http-equiv="Content-Security-Policy" content="{CSP}">\n'
             '<meta name="color-scheme" content="dark">\n<title>' + _inline(loc.t("1401 Install Guide")) + '</title>\n'

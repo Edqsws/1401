@@ -2,10 +2,11 @@
 the English string is the key, so an untranslated line falls back to the original wording instead
 of disappearing.
 
-Selection follows A1401_LANG (set by the Windows app, so both sides agree), then the process
-locale. Chinese is the only translated language so far.
+Selection follows A1401_LANG (set by the Windows app and by the Linux front end) or set_language(),
+then the process locale (which only auto-selects Chinese). Chinese and Russian are supported; English is
+the source language.
 
-    A1401_LANG=zh-CN python3 -m p1401.guide ...
+    A1401_LANG=ru python3 -m p1401.guide ...
 """
 import os
 
@@ -392,17 +393,52 @@ ZH = {
 }
 
 
+_LANGUAGE = None
+
+
+def set_language(code):
+    """Select the process language at runtime: 'en', 'zh' or 'ru'. Returns the effective code."""
+    global _LANGUAGE
+    code = (code or "").lower()
+    if code.startswith("zh"):
+        _LANGUAGE = "zh"
+    elif code.startswith("ru"):
+        _LANGUAGE = "ru"
+    else:
+        _LANGUAGE = "en"
+    return _LANGUAGE
+
+
 def language():
-    """'zh' when Chinese is selected, otherwise 'en'. Mirrors Loc.cs."""
-    probe = _FORCED or os.environ.get("LANG", "") or ""
-    return "zh" if probe.lower().startswith("zh") else "en"
+    """'zh', 'ru' or 'en'. Honours set_language() and A1401_LANG; otherwise the process locale, but only
+    Chinese is auto-selected from the locale (Russian needs A1401_LANG=ru or set_language('ru')), so the
+    engine's English output stays stable on Russian desktops."""
+    if _LANGUAGE:
+        return _LANGUAGE
+    forced = (_FORCED or os.environ.get("A1401_LANG", "")).lower()
+    if forced.startswith("zh"):
+        return "zh"
+    if forced.startswith("ru"):
+        return "ru"
+    locale_probe = (os.environ.get("LANG", "") or "").lower()
+    return "zh" if locale_probe.startswith("zh") else "en"
+
+
+def _table():
+    if language() == "zh":
+        return ZH
+    if language() == "ru":
+        from .loc_ru import RU
+        return RU
+    return None
 
 
 def t(text):
-    """The English string, or its Chinese translation. An untranslated string returns itself."""
-    if language() != "zh":
+    """The English string, or its Chinese/Russian translation. Untranslated strings return themselves."""
+    table = _table()
+    if not table:
         return text
-    return ZH.get(text, text)
+    return table.get(text, text)
 
 
 def f(text, *args):

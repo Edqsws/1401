@@ -1,0 +1,6 @@
+#!/bin/sh
+# Launch the native Linux 1401 Assistant from this checkout (no installation needed).
+set -eu
+HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+export PYTHONPATH="$HERE${PYTHONPATH:+:$PYTHONPATH}"
+exec python3 -m p1401.linux_app "$@"
