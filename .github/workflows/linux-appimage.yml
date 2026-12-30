@@ -41,7 +41,7 @@ jobs:
       - name: Build Debian/Ubuntu .deb package
         run: |
           VER="${GITHUB_REF_NAME#v}"
-          ./tools/build-deb.sh "${VER:-3.4.2-linux.10}" dist/1401-linux_all.deb
+          ./tools/build-deb.sh "${VER:-3.4.2-linux.11}" dist/1401-linux_all.deb
 
       - name: Upload workflow artifacts
         uses: actions/upload-artifact@v4

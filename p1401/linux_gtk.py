@@ -149,6 +149,14 @@ progressbar progress {
   background-color: #131a21;
   border-top: 1px solid #24303c;
 }
+.step-bar {
+  background-color: #11181f;
+  border-bottom: 1px solid #24303c;
+}
+.nav-bar {
+  background-color: #11181f;
+  border-top: 1px solid #24303c;
+}
 """
 
 STEPS = (
@@ -190,8 +198,8 @@ class Gtk1401Window(Adw.ApplicationWindow):
         os.environ["A1401_LANG"] = self.language
 
         self.set_title(trf("1401 {} — macOS on the PC you already own", VERSION))
-        self.set_default_size(1040, 780)
-        self.set_size_request(820, 620)
+        self.set_default_size(1040, 820)
+        self.set_size_request(820, 580)
 
         self.data = data_home()
         self.scans_dir = os.path.join(self.data, "scans")
@@ -294,10 +302,13 @@ class Gtk1401Window(Adw.ApplicationWindow):
             self._show_update_banner(self._update_info)
 
         # Step indicator bar
+        step_wrap = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        step_wrap.add_css_class("step-bar")
         step_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         step_bar.set_halign(Gtk.Align.CENTER)
-        step_bar.set_margin_top(10)
-        step_bar.set_margin_bottom(6)
+        step_bar.set_hexpand(True)
+        step_bar.set_margin_top(8)
+        step_bar.set_margin_bottom(8)
         self._step_pills = {}
         for idx, (key, label) in enumerate(STEPS):
             if idx > 0:
@@ -308,9 +319,11 @@ class Gtk1401Window(Adw.ApplicationWindow):
             pill.add_css_class("step-pill")
             step_bar.append(pill)
             self._step_pills[key] = (pill, tr(label))
-        root.append(step_bar)
+        step_wrap.append(step_bar)
+        root.append(step_wrap)
 
-        # Main animated view stack inside a clamp for comfortable reading width
+        # Main animated view stack inside a clamp for comfortable reading width,
+        # with pinned navigation bars outside ScrolledWindow on wizard pages.
         self.stack = Adw.ViewStack()
         self.stack.set_vexpand(True)
         self.stack.set_hexpand(True)
@@ -324,20 +337,39 @@ class Gtk1401Window(Adw.ApplicationWindow):
             ("done", self._page_done),
         )
         for name, builder in pages:
+            page_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
             scrolled = Gtk.ScrolledWindow()
             scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+            scrolled.set_vexpand(True)
             clamp = Adw.Clamp()
             clamp.set_maximum_size(940)
             clamp.set_tightening_threshold(760)
-            inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+            inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
             inner.set_margin_start(20)
             inner.set_margin_end(20)
-            inner.set_margin_top(8)
-            inner.set_margin_bottom(16)
+            inner.set_margin_top(14)
+            inner.set_margin_bottom(14)
+            nav_wrap = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+            nav_wrap.add_css_class("nav-bar")
+            nav_clamp = Adw.Clamp()
+            nav_clamp.set_maximum_size(940)
+            nav_clamp.set_tightening_threshold(760)
+            nav_clamp.set_hexpand(True)
+            nav_slot = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+            nav_slot.set_margin_start(20)
+            nav_slot.set_margin_end(20)
+            nav_slot.set_margin_top(10)
+            nav_slot.set_margin_bottom(10)
+            self._cur_nav = nav_slot
             builder(inner)
             clamp.set_child(inner)
             scrolled.set_child(clamp)
-            self.stack.add_named(scrolled, name)
+            page_box.append(scrolled)
+            if name != "intro":
+                nav_clamp.set_child(nav_slot)
+                nav_wrap.append(nav_clamp)
+                page_box.append(nav_wrap)
+            self.stack.add_named(page_box, name)
         root.append(self.stack)
 
         # Footer status + progress bar
@@ -556,7 +588,7 @@ class Gtk1401Window(Adw.ApplicationWindow):
         self.check_continue_btn.set_sensitive(False)
         self.check_continue_btn.connect("clicked", lambda *_: self._show_page("build"))
         nav.append(self.check_continue_btn)
-        parent.append(nav)
+        self._cur_nav.append(nav)
 
     # ------------------------------------------------------------------ Page 2: Build
     def _page_build(self, parent):
@@ -660,7 +692,7 @@ class Gtk1401Window(Adw.ApplicationWindow):
         self.build_continue_btn.set_sensitive(False)
         self.build_continue_btn.connect("clicked", lambda *_: self._go_guide())
         nav.append(self.build_continue_btn)
-        parent.append(nav)
+        self._cur_nav.append(nav)
 
     # ------------------------------------------------------------------ Page 3: Guide
     def _page_guide(self, parent):
@@ -691,7 +723,7 @@ class Gtk1401Window(Adw.ApplicationWindow):
         self.guide_continue_btn.set_sensitive(False)
         self.guide_continue_btn.connect("clicked", lambda *_: self._go_stick())
         nav.append(self.guide_continue_btn)
-        parent.append(nav)
+        self._cur_nav.append(nav)
 
     # ------------------------------------------------------------------ Page 4: Stick
     def _page_stick(self, parent):
@@ -753,7 +785,11 @@ class Gtk1401Window(Adw.ApplicationWindow):
         self.disk_detail_lbl.add_css_class("dim-label")
         parent.append(self.disk_detail_lbl)
 
-        tools_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        tools_row = Gtk.FlowBox()
+        tools_row.set_selection_mode(Gtk.SelectionMode.NONE)
+        tools_row.set_column_spacing(6)
+        tools_row.set_row_spacing(6)
+        tools_row.set_max_children_per_line(8)
         tl = Gtk.Label(label=tr("Tools:"))
         tl.add_css_class("dim-label")
         tools_row.append(tl)
@@ -762,6 +798,7 @@ class Gtk1401Window(Adw.ApplicationWindow):
             (tr("Fix from stick logs"), self._rebuild_from_stick_logs),
             (tr("Apply theme to stick"), self._apply_theme_to_stick),
             (tr("Copy EFI to ESP…"), self._copy_efi_to_esp),
+            (tr("Disk advisor…"), self._open_disk_advisor),
             (tr("Backups…"), self._open_backups),
         ):
             b = Gtk.Button(label=text)
@@ -769,7 +806,7 @@ class Gtk1401Window(Adw.ApplicationWindow):
             tools_row.append(b)
         parent.append(tools_row)
 
-        self.stick_log = self._make_log_box(parent, height=150)
+        self.stick_log = self._make_log_box(parent, height=110)
         self._set_log_text("stick", self.stick_log,
                            self._log_buffers_text["stick"] or tr(
                                "Nothing on the stick is changed until you press Erase and create and "
@@ -788,7 +825,7 @@ class Gtk1401Window(Adw.ApplicationWindow):
         self.erase_btn.set_sensitive(False)
         self.erase_btn.connect("clicked", lambda *_: self._do_write())
         nav.append(self.erase_btn)
-        parent.append(nav)
+        self._cur_nav.append(nav)
 
     # ------------------------------------------------------------------ Page 5: Done
     def _page_done(self, parent):
@@ -823,7 +860,7 @@ class Gtk1401Window(Adw.ApplicationWindow):
         close_btn.add_css_class("pill")
         close_btn.connect("clicked", lambda *_: self.close())
         nav.append(close_btn)
-        parent.append(nav)
+        self._cur_nav.append(nav)
 
     # ------------------------------------------------------------------ State & helpers
     def _restore_state_into_ui(self):
@@ -1745,7 +1782,7 @@ class Gtk1401Window(Adw.ApplicationWindow):
             self._alert("1401", tr("No FAT32 EFI System Partition found."))
             return
         win = Adw.Window(title=tr("Copy EFI to internal ESP"), transient_for=self, modal=True)
-        win.set_default_size(520, 260)
+        win.set_default_size(560, 320)
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         box.set_margin_start(18)
         box.set_margin_end(18)
@@ -1762,6 +1799,11 @@ class Gtk1401Window(Adw.ApplicationWindow):
         grp.add(dd)
         sw = Adw.SwitchRow(title=tr("Also copy EFI/BOOT/BOOTx64.efi (only if you want OpenCore as fallback)"))
         grp.add(sw)
+        uefi_sw = Adw.SwitchRow(
+            title=tr("Register OpenCore in UEFI boot menu (efibootmgr)"),
+            subtitle=tr("Adds an OpenCore entry to your motherboard NVRAM without deleting Linux/Windows entries."))
+        uefi_sw.set_active(os.path.isdir("/sys/firmware/efi"))
+        grp.add(uefi_sw)
         box.append(grp)
         btns = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         cancel = Gtk.Button(label=tr("Close"))
@@ -1776,18 +1818,25 @@ class Gtk1401Window(Adw.ApplicationWindow):
         def do_copy(*_):
             target = esps[dd.get_selected()]["Device"]
             replace_boot = sw.get_active()
+            reg_uefi = uefi_sw.get_active()
             win.close()
 
             def confirmed():
                 backup_dir = os.path.join(self.data, "esp-backups")
+
+                def after_copy(res):
+                    self._append_log(self.stick_log, trf("OK copied EFI/OC to {} (backup: {})\n",
+                                                         res.get("partition"), res.get("backup") or "none"), key="stick")
+                    uefi = res.get("uefi") or {}
+                    if uefi.get("note"):
+                        self._append_log(self.stick_log, f"UEFI: {uefi['note']}\n", key="stick")
+                    self._toast(trf("Copied EFI/OC to {}.", res.get("partition")))
+
                 self._start_task(
                     tr("Copying EFI to internal ESP…"),
-                    lambda: linux_usb.install_esp(target, efi_src, backup_dir, replace_boot=replace_boot),
-                    on_done=lambda res: (
-                        self._append_log(self.stick_log, trf("OK copied EFI/OC to {} (backup: {})\n",
-                                                             res.get("partition"), res.get("backup") or "none"), key="stick"),
-                        self._toast(trf("Copied EFI/OC to {}.", res.get("partition"))),
-                    ),
+                    lambda: linux_usb.install_esp(target, efi_src, backup_dir,
+                                                  replace_boot=replace_boot, register_uefi=reg_uefi),
+                    on_done=after_copy,
                     log=("stick", self.stick_log))
 
             self._alert(
@@ -1797,6 +1846,66 @@ class Gtk1401Window(Adw.ApplicationWindow):
 
         go.connect("clicked", do_copy)
         btns.append(go)
+        box.append(btns)
+        win.set_content(box)
+        win.present()
+
+    def _open_disk_advisor(self):
+        try:
+            info = linux_extras.analyze_dualboot_disk()
+        except Exception as e:  # noqa: BLE001
+            self._alert("1401", str(e))
+            return
+        win = Adw.Window(title=tr("Dual-Boot Disk Advisor"), transient_for=self, modal=True)
+        win.set_default_size(640, 440)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        box.set_margin_start(18)
+        box.set_margin_end(18)
+        box.set_margin_top(18)
+        box.set_margin_bottom(18)
+
+        grp = Adw.PreferencesGroup(title=tr("Current disks"))
+        dev_line = f"{info['root_device'] or '/'} · {info['root_fs']}" + (f" · {info['root_model']}" if info["root_model"] else "")
+        grp.add(Adw.ActionRow(
+            title=tr("Linux root disk"),
+            subtitle=f"{dev_line} — {info['total_gib']:.1f} GiB total, {info['used_gib']:.1f} GiB used, {info['free_gib']:.1f} GiB free"))
+        esp = info.get("esp")
+        if esp:
+            esp_status = "OK" if esp["ok"] else tr("Low free space")
+            grp.add(Adw.ActionRow(
+                title=f"EFI ({esp['path']})",
+                subtitle=f"{esp['device'] or '?'} — {esp['free_mib']} MiB / {esp['total_mib']} MiB ({esp_status})"))
+        box.append(grp)
+
+        rec = info["recommended_macos_gb"]
+        if rec > 0:
+            rec_text = trf(
+                "Recommended for macOS: {} GB (max safe: {} GB). Linux will keep ~{} GB total (~{} GB free).",
+                rec, info["max_safe_macos_gb"], info["linux_after_gb"], info["linux_free_after_gb"])
+        else:
+            rec_text = tr("Not enough free space to shrink safely (keep at least 25 GiB free on Linux). Move large files to another drive first.")
+        rec_lbl = Gtk.Label(label=rec_text, xalign=0, wrap=True)
+        rec_lbl.add_css_class("heading")
+        box.append(rec_lbl)
+
+        cmds_text = "\n".join(info["commands"])
+        if cmds_text:
+            tv = self._make_log_box(box, height=130)
+            self._set_log_text("__advisor", tv, cmds_text)
+
+        btns = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        if cmds_text:
+            copy_btn = Gtk.Button(label=tr("Copy commands"))
+            copy_btn.connect("clicked", lambda *_: (
+                self.get_clipboard().set(cmds_text),
+                self._toast(tr("Commands copied to clipboard."))))
+            btns.append(copy_btn)
+        sp = Gtk.Box()
+        sp.set_hexpand(True)
+        btns.append(sp)
+        close = Gtk.Button(label=tr("Close"))
+        close.connect("clicked", lambda *_: win.close())
+        btns.append(close)
         box.append(btns)
         win.set_content(box)
         win.present()

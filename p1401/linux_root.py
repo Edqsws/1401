@@ -253,10 +253,39 @@ def _unmount(args):
     return {"ok": True, "mountpoint": mountpoint}
 
 
+def _register_uefi_opencore(part_dev):
+    """Best-effort UEFI NVRAM entry for OpenCore via efibootmgr. Never raises on non-fatal firmware limits."""
+    if not os.path.isdir("/sys/firmware/efi"):
+        return {"status": "not_uefi", "note": "System is not booted in UEFI mode."}
+    if not shutil.which("efibootmgr"):
+        return {"status": "missing_tool", "note": "efibootmgr is not installed."}
+    try:
+        cur = subprocess.run(["efibootmgr", "-v"], capture_output=True, text=True, timeout=20)
+        if cur.returncode == 0 and "\\efi\\oc\\opencore.efi" in (cur.stdout or "").lower():
+            return {"status": "already_exists", "note": "OpenCore UEFI entry already exists."}
+        info = subprocess.run(["lsblk", "-no", "PKNAME,PARTN", part_dev],
+                              capture_output=True, text=True, timeout=20)
+        parts = (info.stdout or "").strip().split()
+        if info.returncode != 0 or len(parts) < 2:
+            return {"status": "error", "note": f"Could not determine parent disk/partition for {part_dev}."}
+        disk_dev = f"/dev/{parts[0]}"
+        part_num = parts[1]
+        p = subprocess.run(
+            ["efibootmgr", "--create", "--disk", disk_dev, "--part", part_num,
+             "--label", "OpenCore", "--loader", r"\EFI\OC\OpenCore.efi"],
+            capture_output=True, text=True, timeout=30)
+        if p.returncode != 0:
+            return {"status": "error", "note": (p.stderr or p.stdout or "efibootmgr failed").strip()[:240]}
+        return {"status": "created", "disk": disk_dev, "part": part_num, "note": "Added OpenCore entry to UEFI boot menu."}
+    except Exception as e:  # noqa: BLE001
+        return {"status": "error", "note": f"{type(e).__name__}: {e}"}
+
+
 def _install_esp(args):
     part_dev, efi_src, backup_root, uid, gid = (
         args[0], os.path.abspath(args[1]), os.path.abspath(args[2]), int(args[3]), int(args[4]))
     replace_boot = len(args) > 5 and str(args[5]).strip().lower() in ("1", "true", "yes")
+    register_uefi = len(args) > 6 and str(args[6]).strip().lower() in ("1", "true", "yes")
     if os.geteuid() != 0:
         raise HelperError("updating an EFI System Partition needs root")
     if not isinstance(part_dev, str) or not re.fullmatch(r"/dev/[A-Za-z0-9._-]+", part_dev) or not os.path.exists(part_dev):
@@ -309,7 +338,9 @@ def _install_esp(args):
             shutil.copy2(boot_src, os.path.join(boot_dir, "BOOTx64.efi"))
             copied_boot = True
         subprocess.run(["sync"], timeout=120)
-        return {"ok": True, "partition": part_dev, "mountpoint": mp, "backup": backup_path, "copied_boot": copied_boot}
+        uefi = _register_uefi_opencore(part_dev) if register_uefi else None
+        return {"ok": True, "partition": part_dev, "mountpoint": mp, "backup": backup_path,
+                "copied_boot": copied_boot, "uefi": uefi}
     finally:
         if temp_mp:
             subprocess.run(["umount", temp_mp], capture_output=True, timeout=60)

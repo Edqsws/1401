@@ -154,6 +154,37 @@ class LinuxExtrasTests(unittest.TestCase):
         self.assertEqual(res, ("/tmp/m1", "/tmp/m2"))
         self.assertEqual(seen["args"][6:], ["1", "1", "/tmp/m2"])
 
+    def test_analyze_dualboot_disk_btrfs_and_ext4_and_low_space(self):
+        from collections import namedtuple
+        Usage = namedtuple("Usage", "total used free")
+        gib = 1 << 30
+        btrfs = linux_extras.analyze_dualboot_disk(
+            usage_fn=lambda _p: Usage(223 * gib, 78 * gib, 145 * gib),
+            findmnt_fn=lambda p: ("/dev/sdb2", "btrfs") if p == "/" else ("/dev/sdb1", "vfat"),
+        )
+        self.assertEqual(btrfs["recommended_macos_gb"], 100)
+        self.assertTrue(any("btrfs filesystem resize -100G" in c for c in btrfs["commands"]))
+
+        ext4 = linux_extras.analyze_dualboot_disk(
+            usage_fn=lambda _p: Usage(200 * gib, 90 * gib, 110 * gib),
+            findmnt_fn=lambda p: ("/dev/nvme0n1p2", "ext4") if p == "/" else ("/dev/nvme0n1p1", "vfat"),
+        )
+        self.assertEqual(ext4["recommended_macos_gb"], 80)
+        self.assertTrue(any("resize2fs /dev/nvme0n1p2" in c for c in ext4["commands"]))
+
+        low = linux_extras.analyze_dualboot_disk(
+            usage_fn=lambda _p: Usage(100 * gib, 60 * gib, 40 * gib),
+            findmnt_fn=lambda p: ("/dev/sda2", "ext4") if p == "/" else ("/dev/sda1", "vfat"),
+        )
+        self.assertEqual(low["recommended_macos_gb"], 0)
+        self.assertEqual(low["commands"], [])
+
+    def test_install_esp_passes_register_uefi_flag(self):
+        seen = {}
+        with mock.patch.object(linux_usb, "run_helper", side_effect=lambda args, timeout=180: seen.setdefault("args", args) and {"ok": True}):
+            linux_usb.install_esp("/dev/sdb1", "/tmp/efi", "/tmp/bak", replace_boot=False, register_uefi=True)
+        self.assertEqual(seen["args"][6:], ["0", "1"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -4,7 +4,7 @@
 set -eu
 
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-VER=${1:-"3.4.2-linux.10"}
+VER=${1:-"3.4.2-linux.11"}
 OUT=${2:-"$HERE/dist/1401-linux_${VER}_all.deb"}
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT

@@ -618,4 +618,18 @@ RU = {
     "verifying InstallAssistant.pkg": "проверка InstallAssistant.pkg",
     "downloading the full macOS installer from Apple": "загрузка полного установщика macOS с серверов Apple",
     "copying InstallAssistant.pkg to NMINSTALL": "копирование InstallAssistant.pkg на раздел NMINSTALL",
+    "Disk advisor…": "Помощник диска…",
+    "Dual-Boot Disk Advisor": "Помощник разметки для Dual-Boot",
+    "Current disks": "Текущие диски",
+    "Linux root disk": "Корневой диск Linux",
+    "Low free space": "Мало свободного места",
+    "Recommended for macOS: {} GB (max safe: {} GB). Linux will keep ~{} GB total (~{} GB free).":
+        "Рекомендуется для macOS: {} ГБ (безопасный максимум: {} ГБ). У Linux останется ~{} ГБ (~{} ГБ свободно).",
+    "Not enough free space to shrink safely (keep at least 25 GiB free on Linux). Move large files to another drive first.":
+        "Недостаточно свободного места для безопасного сжатия (нужно оставить хотя бы 25 GiB на Linux). Сначала перенесите крупные файлы на другой диск.",
+    "Copy commands": "Скопировать команды",
+    "Commands copied to clipboard.": "Команды скопированы в буфер обмена.",
+    "Register OpenCore in UEFI boot menu (efibootmgr)": "Добавить OpenCore в меню загрузки UEFI (efibootmgr)",
+    "Adds an OpenCore entry to your motherboard NVRAM without deleting Linux/Windows entries.":
+        "Добавляет пункт OpenCore в NVRAM платы, не удаляя записи Linux и Windows.",
 }

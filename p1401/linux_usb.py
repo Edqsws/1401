@@ -371,11 +371,16 @@ def list_esp_partitions():
     return esps
 
 
-def install_esp(part_dev, efi_src_dir, backup_dir, replace_boot=False):
-    """Copy EFI/OC (and optionally BOOTx64.efi) to an internal FAT32 ESP with a full backup of existing EFI/."""
+def install_esp(part_dev, efi_src_dir, backup_dir, replace_boot=False, register_uefi=False):
+    """Copy EFI/OC (and optionally BOOTx64.efi) to an internal FAT32 ESP with a full backup of existing EFI/.
+
+    When register_uefi=True, also attempts to add an 'OpenCore' entry via efibootmgr if not already present.
+    """
     return run_helper([
         "install-esp", part_dev, os.path.abspath(efi_src_dir), os.path.abspath(backup_dir),
-        str(os.getuid()), str(os.getgid()), "1" if replace_boot else "0",
+        str(os.getuid()), str(os.getgid()),
+        "1" if replace_boot else "0",
+        "1" if register_uefi else "0",
     ], timeout=180)
 
 

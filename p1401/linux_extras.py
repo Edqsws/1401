@@ -4,13 +4,14 @@ import json
 import os
 import plistlib
 import re
+import shutil
 import subprocess
 import time
 import types
 import urllib.request
 
 RELEASES_API = "https://api.github.com/repos/Edqsws/1401/releases/latest"
-LOCAL_RELEASE_BUILD = 10  # v3.4.2-linux.10
+LOCAL_RELEASE_BUILD = 11  # v3.4.2-linux.11
 
 
 def list_scans(scans_dir):
@@ -301,6 +302,127 @@ def list_backups(data_dir):
                 out.append({"name": name, "path": path, "kind": kind, "mtime": os.path.getmtime(path)})
     out.sort(key=lambda x: x["mtime"], reverse=True)
     return out
+
+
+def analyze_dualboot_disk(root_path="/", esp_path="/boot/efi", usage_fn=None, findmnt_fn=None):
+    """Read-only dual-boot disk space advisor for Linux + macOS.
+
+    Returns a dict with root/ESP capacities, filesystem type, recommended macOS partition size,
+    warnings, and safe copy-paste shrink instructions.
+    """
+    usage = usage_fn or shutil.disk_usage
+    gib = float(1 << 30)
+    mib = float(1 << 20)
+
+    def _findmnt(path):
+        if findmnt_fn is not None:
+            return findmnt_fn(path)
+        try:
+            p = subprocess.run(["findmnt", "-n", "-o", "SOURCE,FSTYPE", "--target", path],
+                               capture_output=True, text=True, timeout=10)
+            if p.returncode == 0 and p.stdout.strip():
+                parts = p.stdout.strip().split(None, 1)
+                src = parts[0]
+                # Strip btrfs subvolume suffix like /dev/sdb2[/@]
+                src = re.sub(r"\[.*\]$", "", src)
+                fstype = parts[1].lower() if len(parts) > 1 else ""
+                return src, fstype
+        except (OSError, subprocess.SubprocessError):
+            pass
+        return "", ""
+
+    ru = usage(root_path)
+    root_dev, root_fs = _findmnt(root_path)
+    root_model = ""
+    if root_dev.startswith("/dev/") and findmnt_fn is None:
+        try:
+            pk = subprocess.run(["lsblk", "-dno", "MODEL", "--", root_dev],
+                                capture_output=True, text=True, timeout=10).stdout.strip()
+            if not pk:
+                parent = subprocess.run(["lsblk", "-no", "PKNAME", "--", root_dev],
+                                        capture_output=True, text=True, timeout=10).stdout.strip().splitlines()
+                if parent:
+                    pk = subprocess.run(["lsblk", "-dno", "MODEL", f"/dev/{parent[0].strip()}"],
+                                        capture_output=True, text=True, timeout=10).stdout.strip()
+            root_model = pk
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+    esp_info = None
+    if esp_path and os.path.isdir(esp_path):
+        try:
+            eu = usage(esp_path)
+            esp_dev, esp_fs = _findmnt(esp_path)
+            esp_free_mib = int(eu.free // mib)
+            esp_info = {
+                "path": esp_path,
+                "device": esp_dev,
+                "fstype": esp_fs,
+                "total_mib": int(eu.total // mib),
+                "free_mib": esp_free_mib,
+                "ok": esp_free_mib >= 150,
+            }
+        except OSError:
+            esp_info = None
+
+    total_gib = round(ru.total / gib, 1)
+    used_gib = round(ru.used / gib, 1)
+    free_gib = round(ru.free / gib, 1)
+    # Keep at least 25 GiB free headroom on Linux for updates, caches, and swap/logs.
+    reserve_gib = 25
+    max_safe_macos = max(0, int((ru.free / gib) - reserve_gib))
+    if max_safe_macos >= 100:
+        recommended = 100
+    elif max_safe_macos >= 80:
+        recommended = 80
+    elif max_safe_macos >= 60:
+        recommended = 60
+    else:
+        recommended = 0
+
+    linux_after = int(round((ru.total / gib) - recommended)) if recommended else int(round(total_gib))
+    linux_free_after = int(round((ru.free / gib) - recommended)) if recommended else int(round(free_gib))
+    target_new_gib = max(1, linux_after)
+    dev_label = root_dev or "<root-partition>"
+
+    if recommended <= 0:
+        commands = []
+    elif "btrfs" in root_fs:
+        commands = [
+            f"# 1) Shrink btrfs filesystem online (backup important data first!):",
+            f"sudo btrfs filesystem resize -{recommended}G {root_path}",
+            f"# 2) Boot from a Linux Live USB (GParted) to shrink {dev_label} to ~{target_new_gib} GiB.",
+            f"# 3) Leave the freed {recommended} GB as unallocated space — format it as APFS in macOS Disk Utility.",
+        ]
+    elif "ext4" in root_fs:
+        commands = [
+            f"# ext4 must be shrunk while unmounted — boot from a Linux Live USB and run:",
+            f"sudo e2fsck -f {dev_label}",
+            f"sudo resize2fs {dev_label} {target_new_gib}G",
+            f"# Then shrink {dev_label} to ~{target_new_gib} GiB in GParted and leave {recommended} GB unallocated for APFS.",
+        ]
+    else:
+        commands = [
+            f"# Boot from a Linux Live USB (GParted), back up important data, shrink {dev_label}",
+            f"# to ~{target_new_gib} GiB, and leave {recommended} GB unallocated for APFS in macOS Disk Utility.",
+        ]
+
+    return {
+        "root_path": root_path,
+        "root_device": root_dev,
+        "root_fs": root_fs or "unknown",
+        "root_model": root_model,
+        "total_gib": total_gib,
+        "used_gib": used_gib,
+        "free_gib": free_gib,
+        "reserve_gib": reserve_gib,
+        "max_safe_macos_gb": max_safe_macos,
+        "recommended_macos_gb": recommended,
+        "linux_after_gb": linux_after,
+        "linux_free_after_gb": linux_free_after,
+        "esp": esp_info,
+        "commands": commands,
+    }
 
 
 def open_folder(path):

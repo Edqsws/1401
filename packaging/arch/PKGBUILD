@@ -1,17 +1,17 @@
 # Maintainer: Edqsws
 pkgname=1401-linux
-pkgver=3.4.2.10
+pkgver=3.4.2.11
 pkgrel=1
-pkgdesc="Install macOS on your PC from Linux (GTK4/libadwaita & Tkinter port of 1401 with EN/RU UI, offline full installer, NullMothDark theme)"
+pkgdesc="Install macOS on your PC from Linux (GTK4/libadwaita & Tkinter port of 1401 with EN/RU UI, Disk Advisor, efibootmgr, offline full installer)"
 arch=('any')
 url="https://github.com/Edqsws/1401"
 license=('custom:PolyForm-Noncommercial-1.0.0')
 depends=('python' 'python-gobject' 'gtk4' 'libadwaita' 'tk' 'python-pillow' 'exfatprogs' 'parted' 'dosfstools' 'util-linux' 'polkit')
-source=("${pkgname}-${pkgver}.tar.gz::https://github.com/Edqsws/1401/archive/refs/tags/v3.4.2-linux.10.tar.gz")
+source=("${pkgname}-${pkgver}.tar.gz::https://github.com/Edqsws/1401/archive/refs/tags/v3.4.2-linux.11.tar.gz")
 sha256sums=('SKIP')
 
 package() {
-  cd "$srcdir/1401-3.4.2-linux.10"
+  cd "$srcdir/1401-3.4.2-linux.11"
   install -d "$pkgdir/usr/share/1401" "$pkgdir/usr/bin" \
              "$pkgdir/usr/share/applications" "$pkgdir/usr/share/licenses/$pkgname"
 

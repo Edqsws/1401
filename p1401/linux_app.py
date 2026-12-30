@@ -1173,6 +1173,7 @@ class Linux1401App(tk.Tk):
         ttk.Button(tools_card, text=tr("Fix from stick logs"), command=self._rebuild_from_stick_logs).pack(side="left", padx=(0, 6))
         ttk.Button(tools_card, text=tr("Apply theme to stick"), command=self._apply_theme_to_stick).pack(side="left", padx=(0, 6))
         ttk.Button(tools_card, text=tr("Copy EFI to ESP…"), command=self._copy_efi_to_esp).pack(side="left", padx=(0, 6))
+        ttk.Button(tools_card, text=tr("Disk advisor…"), command=self._open_disk_advisor).pack(side="left", padx=(0, 6))
         ttk.Button(tools_card, text=tr("Backups…"), command=self._open_backups).pack(side="left")
 
         log_wrap, self.stick_log = self._log_box(parent, height=9)
@@ -1655,7 +1656,10 @@ class Linux1401App(tk.Tk):
         ttk.Combobox(card, textvariable=choice_var, state="readonly", width=52, values=labels).pack(anchor="w", pady=(0, 8))
         replace_boot_var = tk.BooleanVar(value=False)
         ttk.Checkbutton(card, text=tr("Also copy EFI/BOOT/BOOTx64.efi (only if you want OpenCore as fallback)"),
-                        variable=replace_boot_var, style="Card.TCheckbutton").pack(anchor="w", pady=(0, 10))
+                        variable=replace_boot_var, style="Card.TCheckbutton").pack(anchor="w", pady=(0, 6))
+        reg_uefi_var = tk.BooleanVar(value=os.path.isdir("/sys/firmware/efi"))
+        ttk.Checkbutton(card, text=tr("Register OpenCore in UEFI boot menu (efibootmgr)"),
+                        variable=reg_uefi_var, style="Card.TCheckbutton").pack(anchor="w", pady=(0, 10))
 
         def do_copy():
             idx = labels.index(choice_var.get()) if choice_var.get() in labels else 0
@@ -1669,21 +1673,71 @@ class Linux1401App(tk.Tk):
             win.destroy()
             backup_dir = os.path.join(self.data, "esp-backups")
             replace_boot = replace_boot_var.get()
+            reg_uefi = reg_uefi_var.get()
             self._active_log = self.stick_log
+
+            def after_copy(res):
+                self._append_log(trf("OK copied EFI/OC to {} (backup: {})\n",
+                                     res.get("partition"), res.get("backup") or "none"))
+                uefi = res.get("uefi") or {}
+                if uefi.get("note"):
+                    self._append_log(f"UEFI: {uefi['note']}\n")
+                self.status_var.set(trf("Copied EFI/OC to {}.", res.get("partition")))
+
             self._start_task(
                 tr("Copying EFI to internal ESP…"),
-                lambda: linux_usb.install_esp(target, efi_src, backup_dir, replace_boot=replace_boot),
-                on_done=lambda res: (
-                    self._append_log(trf("OK copied EFI/OC to {} (backup: {})\n",
-                                         res.get("partition"), res.get("backup") or "none")),
-                    self.status_var.set(trf("Copied EFI/OC to {}.", res.get("partition"))),
-                ),
+                lambda: linux_usb.install_esp(target, efi_src, backup_dir,
+                                              replace_boot=replace_boot, register_uefi=reg_uefi),
+                on_done=after_copy,
                 log=self.stick_log)
 
         btns = ttk.Frame(card, style="Card.TFrame")
         btns.pack(fill="x")
         ttk.Button(btns, text=tr("Close"), command=win.destroy).pack(side="left")
         ttk.Button(btns, text=tr("Copy EFI to ESP…"), style="Accent.TButton", command=do_copy).pack(side="right")
+
+    def _open_disk_advisor(self):
+        try:
+            info = linux_extras.analyze_dualboot_disk()
+        except Exception as e:  # noqa: BLE001
+            messagebox.showerror("1401", str(e), parent=self)
+            return
+        win = tk.Toplevel(self)
+        win.title(tr("Dual-Boot Disk Advisor"))
+        win.configure(background=self._colors["bg"])
+        win.transient(self)
+        card = self._card(win, padding=(16, 14), pady=12)
+        dev_line = f"{info['root_device'] or '/'} · {info['root_fs']}" + (f" · {info['root_model']}" if info["root_model"] else "")
+        ttk.Label(card, text=f"{tr('Linux root disk')}: {dev_line}", style="Card.TLabel",
+                  font=("DejaVu Sans", 10, "bold")).pack(anchor="w")
+        ttk.Label(card, text=f"{info['total_gib']:.1f} GiB total · {info['used_gib']:.1f} GiB used · {info['free_gib']:.1f} GiB free",
+                  style="CardSub.TLabel").pack(anchor="w", pady=(0, 6))
+        esp = info.get("esp")
+        if esp:
+            esp_status = "OK" if esp["ok"] else tr("Low free space")
+            ttk.Label(card, text=f"EFI ({esp['path']}): {esp['free_mib']} MiB / {esp['total_mib']} MiB ({esp_status})",
+                      style="CardSub.TLabel").pack(anchor="w", pady=(0, 8))
+        rec = info["recommended_macos_gb"]
+        rec_text = (trf("Recommended for macOS: {} GB (max safe: {} GB). Linux will keep ~{} GB total (~{} GB free).",
+                        rec, info["max_safe_macos_gb"], info["linux_after_gb"], info["linux_free_after_gb"])
+                    if rec > 0 else
+                    tr("Not enough free space to shrink safely (keep at least 25 GiB free on Linux). Move large files to another drive first."))
+        ttk.Label(card, text=rec_text, style="Card.TLabel", wraplength=560, justify="left").pack(anchor="w", pady=(0, 8))
+        cmds_text = "\n".join(info["commands"])
+        if cmds_text:
+            txt = tk.Text(card, width=72, height=7, background=self._colors["log_bg"],
+                          foreground=self._colors["text"], font=("DejaVu Sans Mono", 9),
+                          relief="flat", highlightthickness=0)
+            txt.insert("1.0", cmds_text)
+            txt.configure(state="disabled")
+            txt.pack(fill="x", pady=(0, 8))
+        btns = ttk.Frame(card, style="Card.TFrame")
+        btns.pack(fill="x")
+        if cmds_text:
+            ttk.Button(btns, text=tr("Copy commands"),
+                       command=lambda: (self.clipboard_clear(), self.clipboard_append(cmds_text),
+                                        self.status_var.set(tr("Commands copied to clipboard.")))).pack(side="left")
+        ttk.Button(btns, text=tr("Close"), command=win.destroy).pack(side="right")
 
     def _write_done(self, res):
         self.write_result = res
