@@ -21,7 +21,7 @@ import webbrowser
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
-from . import apple_reach, efi_export, engine, fullinstaller, guide, legacy, linux_extras, linux_usb, linux_writer, loc, opencore_theme, validate
+from . import apple_reach, efi_export, engine, guide, legacy, linux_extras, linux_usb, linux_writer, loc, opencore_theme, validate
 from .linux_usb import GiB, UsbError
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -378,8 +378,6 @@ class Linux1401App(tk.Tk):
             "allow_large": self.var_allow_large.get(),
             "local_recovery": self.var_local_recovery.get(),
             "keep_cache": self.var_keep_cache.get(),
-            "full_installer": self.var_full_installer.get(),
-            "full_pkg_path": self.full_pkg_path.get(),
             "oc_theme": self.oc_theme_var.get(),
             "picker_timeout": self.picker_timeout_var.get(),
             "quiet_boot": self.var_quiet_boot.get(),
@@ -407,8 +405,6 @@ class Linux1401App(tk.Tk):
         self.var_allow_large.set(snap["allow_large"])
         self.var_local_recovery.set(snap["local_recovery"])
         self.var_keep_cache.set(snap["keep_cache"])
-        self.var_full_installer.set(snap["full_installer"])
-        self.full_pkg_path.set(snap["full_pkg_path"])
         self.oc_theme_var.set(snap["oc_theme"])
         self.picker_timeout_var.set(snap["picker_timeout"])
         self.var_quiet_boot.set(snap["quiet_boot"])
@@ -1134,16 +1130,6 @@ class Linux1401App(tk.Tk):
         ttk.Label(parent, textvariable=self.local_recovery_path, style="Sub.TLabel",
                   wraplength=860, justify="left").pack(anchor="w")
 
-        full_row = ttk.Frame(parent)
-        full_row.pack(fill="x", pady=(4, 0))
-        self.var_full_installer = tk.BooleanVar(value=False)
-        ttk.Checkbutton(full_row, text=tr("Offline full macOS installer (InstallAssistant.pkg, ~17–19 GB, 32+ GB stick)"),
-                        variable=self.var_full_installer).pack(side="left")
-        self.full_pkg_path = tk.StringVar(value="")
-        ttk.Button(full_row, text=tr("Choose .pkg…"), command=self._choose_full_pkg).pack(side="left", padx=(8, 0))
-        ttk.Label(parent, textvariable=self.full_pkg_path, style="Sub.TLabel",
-                  wraplength=860, justify="left").pack(anchor="w")
-
         columns = ("device", "model", "size", "status")
         tree_outer = ttk.Frame(parent, style="CardBorder.TFrame", padding=1)
         tree_outer.pack(fill="x", pady=(8, 6))
@@ -1193,16 +1179,6 @@ class Linux1401App(tk.Tk):
         if chosen:
             self.local_recovery_path.set(chosen)
             self.var_local_recovery.set(True)
-
-    def _choose_full_pkg(self):
-        start = self.full_pkg_path.get().strip() or os.path.expanduser("~")
-        chosen = filedialog.askopenfilename(
-            parent=self, initialdir=os.path.dirname(start) if os.path.isfile(start) else os.path.expanduser("~"),
-            title=tr("Choose InstallAssistant.pkg"),
-            filetypes=[("InstallAssistant.pkg", "*.pkg"), (tr("All files"), "*.*")])
-        if chosen:
-            self.full_pkg_path.set(chosen)
-            self.var_full_installer.set(True)
 
     def _go_stick(self):
         self.show("stick")
@@ -1367,10 +1343,6 @@ class Linux1401App(tk.Tk):
             messagebox.showerror("1401", trf("The EFI could not be checked: {}: {}", type(e).__name__, e), parent=self)
             return
         size = (disk.get("Size") or 0) / GiB
-        full_mode = self.var_full_installer.get()
-        if full_mode and int(disk.get("Size") or 0) < fullinstaller.MIN_STICK:
-            messagebox.showwarning("1401", tr("Offline full installer needs a 32 GB+ USB stick."), parent=self)
-            return
         if not messagebox.askyesno(
                 tr("1401 - erase this stick?"),
                 trf("Erase {} — {} ({:.1f} GiB)\n"
@@ -1386,7 +1358,6 @@ class Linux1401App(tk.Tk):
                                                   "or untick the local recovery image box."), parent=self)
                 return
             recovery_dir = chosen
-        pkg_override = self.full_pkg_path.get().strip() if (full_mode and self.full_pkg_path.get().strip()) else None
         darwin = linux_writer.darwin_major(self.build_result.macos_version)
         self._active_log = self.stick_log
         self.stick_log.configure(state="normal")
@@ -1407,16 +1378,10 @@ class Linux1401App(tk.Tk):
             local_info, cache_dir = linux_writer.prepare_recovery(
                 darwin, cache_root, log=print, progress=self._write_progress,
                 recovery_dir=recovery_dir)
-            full_pkg = full_prod = None
-            if full_mode:
-                full_pkg, full_prod = linux_writer.prepare_full_installer(
-                    darwin, cache_root, log=print, progress=self._write_progress,
-                    pkg_path=pkg_override)
             return linux_writer.write_stick(
                 disk, build_dir, report_path, local_info, cache_dir,
                 progress=self._write_progress, log=print, arm_apps=arm_apps,
-                allow_large=allow_large, cache_root=cache_root, keep_cache=keep_cache,
-                full_pkg=full_pkg, full_product=full_prod)
+                allow_large=allow_large, cache_root=cache_root, keep_cache=keep_cache)
 
         self._start_task(tr("Writing the macOS installer stick…"), work,
                          on_done=self._write_done,
@@ -1785,12 +1750,6 @@ class Linux1401App(tk.Tk):
             "3. When macOS is running, open the NullMoth folder on the stick and run install-all.command (or 1401.app) "
             "to install the NVIDIA driver, copy EFI to the internal disk, and optionally enable quiet boot."
         )
-        if res.get("full_installer"):
-            base += (
-                "\n\n" + tr("Offline full installer (NMINSTALL) is included! In Recovery > Utilities > Terminal run:") + "\n"
-                + f"  {fullinstaller.MOUNT_LINE}\n"
-                + f'  bash /Volumes/{fullinstaller.LABEL}/{fullinstaller.SCRIPT_NAME} "Macintosh HD"'
-            )
         self.done_steps_var.set(base)
 
 

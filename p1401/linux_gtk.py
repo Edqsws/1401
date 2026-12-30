@@ -27,7 +27,6 @@ from . import (  # noqa: E402
     apple_reach,
     efi_export,
     engine,
-    fullinstaller,
     guide,
     legacy,
     linux_extras,
@@ -244,8 +243,6 @@ class Gtk1401Window(Adw.ApplicationWindow):
         self.opt_local_recovery = False
         self.opt_local_recovery_dir = ""
         self.opt_keep_cache = True
-        self.opt_full_installer = False
-        self.opt_full_pkg_path = ""
 
         # Saved log buffers so switching language keeps logs
         self._log_buffers_text = {"check": "", "build": "", "stick": ""}
@@ -738,17 +735,6 @@ class Gtk1401Window(Adw.ApplicationWindow):
         self.apple_pill = Gtk.Label(label="")
         self.apple_pill.add_css_class("badge")
         opts.set_header_suffix(self.apple_pill)
-
-        self.full_row = Adw.SwitchRow(
-            title=tr("Offline full macOS installer (InstallAssistant.pkg, ~17–19 GB, 32+ GB stick)"),
-            subtitle=tr("Installs macOS directly from the stick without downloading 18 GB inside Recovery."))
-        self.full_row.set_active(self.opt_full_installer)
-        self.full_row.connect("notify::active", self._on_full_toggled)
-        full_pick = Gtk.Button(label=tr("Choose .pkg…"))
-        full_pick.set_valign(Gtk.Align.CENTER)
-        full_pick.connect("clicked", lambda *_: self._choose_full_pkg())
-        self.full_row.add_suffix(full_pick)
-        opts.add(self.full_row)
 
         self.local_rec_row = Adw.SwitchRow(
             title=tr("Use a macOS recovery image I downloaded (BaseSystem.dmg + .chunklist):"))
@@ -1312,12 +1298,6 @@ class Gtk1401Window(Adw.ApplicationWindow):
                     ok_label=tr("Reboot to BIOS"), destructive=True, on_confirm=do_it)
 
     # ------------------------------------------------------------------ Actions: Stick
-    def _on_full_toggled(self, row, _param):
-        if self._suppress_signals:
-            return
-        self.opt_full_installer = row.get_active()
-        self._refresh_disks()
-
     def _on_large_toggled(self, row, _param):
         if self._suppress_signals:
             return
@@ -1340,23 +1320,6 @@ class Gtk1401Window(Adw.ApplicationWindow):
                 pass
 
         dlg.select_folder(self, None, done)
-
-    def _choose_full_pkg(self):
-        dlg = Gtk.FileDialog(title=tr("Choose InstallAssistant.pkg"))
-
-        def done(d, result):
-            try:
-                f = d.open_finish(result)
-                p = f.get_path()
-                if p:
-                    self.opt_full_pkg_path = p
-                    self.opt_full_installer = True
-                    self.full_row.set_active(True)
-                    self.full_row.set_subtitle(p)
-            except GLib.Error:
-                pass
-
-        dlg.open(self, None, done)
 
     def _go_stick(self):
         self._show_page("stick")
@@ -1382,9 +1345,6 @@ class Gtk1401Window(Adw.ApplicationWindow):
         selected_ok = False
         for d in disks:
             ok, why = linux_usb.eligible(d, self.opt_allow_large)
-            if ok and self.opt_full_installer and int(d.get("Size") or 0) < fullinstaller.MIN_STICK:
-                ok = False
-                why = [tr("Offline full installer needs a 32 GB+ USB stick.")]
             mounts = d.get("Mountpoints") or []
             dev = d.get("Device") or "?"
             size_gb = (d.get("Size") or 0) / GiB
@@ -1423,9 +1383,6 @@ class Gtk1401Window(Adw.ApplicationWindow):
             self.erase_btn.set_sensitive(False)
             return
         ok, why = linux_usb.eligible(d, self.opt_allow_large)
-        if ok and self.opt_full_installer and int(d.get("Size") or 0) < fullinstaller.MIN_STICK:
-            ok = False
-            why = [tr("Offline full installer needs a 32 GB+ USB stick.")]
         text = f"{d.get('Device')} · {d.get('FriendlyName')} · {(d.get('Size') or 0) / GiB:.1f} GiB"
         if ok:
             text += " — " + tr("ready to write.")
@@ -1445,15 +1402,10 @@ class Gtk1401Window(Adw.ApplicationWindow):
             self._alert("1401", tr("Pick a USB stick first."))
             return
         size = (disk.get("Size") or 0) / GiB
-        full_mode = self.opt_full_installer
-        if full_mode and int(disk.get("Size") or 0) < fullinstaller.MIN_STICK:
-            self._alert("1401", tr("Offline full installer needs a 32 GB+ USB stick."))
-            return
 
         def confirmed():
             darwin = linux_writer.darwin_major(self.build_result.macos_version)
             recovery_dir = self.opt_local_recovery_dir if self.opt_local_recovery else None
-            pkg_override = self.opt_full_pkg_path if (full_mode and self.opt_full_pkg_path) else None
             build_dir = self.build_dir
             report_path = self.report_path
             arm_apps = self.opt_arm
@@ -1469,16 +1421,10 @@ class Gtk1401Window(Adw.ApplicationWindow):
                 local_info, cache_dir = linux_writer.prepare_recovery(
                     darwin, cache_root, log=print, progress=self._write_progress,
                     recovery_dir=recovery_dir)
-                full_pkg = full_prod = None
-                if full_mode:
-                    full_pkg, full_prod = linux_writer.prepare_full_installer(
-                        darwin, cache_root, log=print, progress=self._write_progress,
-                        pkg_path=pkg_override)
                 return linux_writer.write_stick(
                     disk, build_dir, report_path, local_info, cache_dir,
                     progress=self._write_progress, log=print, arm_apps=arm_apps,
-                    allow_large=allow_large, cache_root=cache_root, keep_cache=keep_cache,
-                    full_pkg=full_pkg, full_product=full_prod)
+                    allow_large=allow_large, cache_root=cache_root, keep_cache=keep_cache)
 
             self._start_task(
                 tr("Writing the macOS installer stick…"), work,
@@ -1530,21 +1476,13 @@ class Gtk1401Window(Adw.ApplicationWindow):
         detail = res.get("stick") or ""
         self.done_name_lbl.set_text(
             trf("{} installer written to {}", name, detail) if detail else trf("{} installer ready", name))
-        if res.get("full_installer"):
-            extra = (
-                "\n\n" + tr("Offline full installer (NMINSTALL) is included! In Recovery > Utilities > Terminal run:") + "\n"
-                + f"  {fullinstaller.MOUNT_LINE}\n"
-                + f'  bash /Volumes/{fullinstaller.LABEL}/{fullinstaller.SCRIPT_NAME} "Macintosh HD"'
-            )
-        else:
-            extra = ""
         steps = tr(
             "1. Restart and open your board's boot menu (the key is in your BIOS steps), then choose the stick.\n\n"
             "2. In the 1401 boot menu choose \"Install macOS\" and follow Apple's installer. The screen can stay still "
             "for up to two minutes while macOS is read from the stick: do not restart.\n\n"
             "3. When macOS is running, open the NullMoth folder on the stick and run install-all.command (or 1401.app) "
             "to install the NVIDIA driver, copy EFI to the internal disk, and optionally enable quiet boot."
-        ) + extra
+        )
         self.done_steps_lbl.set_text(steps)
 
     # ------------------------------------------------------------------ Extras
